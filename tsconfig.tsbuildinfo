@@ -1,0 +1,1 @@
+{"root":["./src/background/service-worker.ts","./src/popup/app.tsx","./src/popup/main.tsx","./src/popup/components/authview.tsx","./src/popup/components/favicon.tsx","./src/popup/components/linkform.tsx","./src/popup/components/logo.tsx","./src/shared/api.ts","./src/shared/storage.ts","./src/shared/theme.ts","./src/shared/types.ts","./manifest.json"],"version":"5.7.3"}

@@ -1,0 +1,80 @@
+export interface AuthResponse {
+  token: string;
+  uuid: string;
+  name: string;
+  email: string;
+  avatarUrl?: string;
+  role?: 'USER' | 'ADMIN';
+}
+
+export interface LinkRequest {
+  title?: string;
+  url: string;
+  description?: string;
+  category?: string;
+  tags?: string[];
+  favorite?: boolean;
+}
+
+export interface LinkResponse {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+  category: string;
+  tags: string[];
+  faviconUrl: string;
+  favorite: boolean;
+  createdAt: string;
+}
+
+export interface ExtractedMetadata {
+  title: string;
+  description: string;
+  faviconUrl: string;
+}
+
+export interface PageInfo {
+  size: number;
+  number: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PagedResponse<T> {
+  content: T[];
+  page: PageInfo;
+}
+
+export type ThemeMode = 'dark' | 'light';
+export type PrimaryColorId =
+  | 'indigo'
+  | 'blue'
+  | 'sky'
+  | 'teal'
+  | 'emerald'
+  | 'violet'
+  | 'fuchsia'
+  | 'amber'
+  | 'orange'
+  | 'rose';
+export type SurfaceId =
+  | 'slate'
+  | 'zinc'
+  | 'stone'
+  | 'midnight'
+  | 'ocean'
+  | 'forest'
+  | 'plum'
+  | 'espresso';
+
+export interface AppearancePrefs {
+  theme: ThemeMode;
+  primary: PrimaryColorId;
+  surface: SurfaceId;
+}
+
+export interface SessionData {
+  token: string;
+  user: Omit<AuthResponse, 'token'>;
+}

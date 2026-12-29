@@ -1,0 +1,88 @@
+import type { AppearancePrefs, LinkResponse, SessionData } from './types';
+
+const KEYS = {
+  SESSION: 'zlink_session',
+  API_URL: 'zlink_api_url',
+  APPEARANCE: 'zlink_appearance',
+  CACHED_LINKS: 'zlink_cached_links',
+} as const;
+
+export const DEFAULT_API_URL = 'https://link.znoque.com.br/api/v1';
+export const LOCAL_API_URL = 'http://localhost:8080/api/v1';
+
+export const DEFAULT_APPEARANCE: AppearancePrefs = {
+  theme: 'dark',
+  primary: 'indigo',
+  surface: 'slate',
+};
+
+function hasChromeStorage(): boolean {
+  return typeof chrome !== 'undefined' && Boolean(chrome.storage?.local);
+}
+
+async function getItem<T>(key: string): Promise<T | null> {
+  if (hasChromeStorage()) {
+    const result = await chrome.storage.local.get(key);
+    return (result[key] as T | undefined) ?? null;
+  }
+  const raw = localStorage.getItem(key);
+  return raw ? (JSON.parse(raw) as T) : null;
+}
+
+async function setItem<T>(key: string, value: T): Promise<void> {
+  if (hasChromeStorage()) {
+    await chrome.storage.local.set({ [key]: value });
+    return;
+  }
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+async function removeItem(key: string): Promise<void> {
+  if (hasChromeStorage()) {
+    await chrome.storage.local.remove(key);
+    return;
+  }
+  localStorage.removeItem(key);
+}
+
+export async function getSession(): Promise<SessionData | null> {
+  return getItem<SessionData>(KEYS.SESSION);
+}
+
+export async function setSession(session: SessionData): Promise<void> {
+  await setItem(KEYS.SESSION, session);
+}
+
+export async function clearSession(): Promise<void> {
+  await removeItem(KEYS.SESSION);
+  await removeItem(KEYS.CACHED_LINKS);
+}
+
+export async function getApiBaseUrl(): Promise<string> {
+  const url = await getItem<string>(KEYS.API_URL);
+  if (!url || url.includes('api.znoque.com.br')) {
+    return DEFAULT_API_URL;
+  }
+  return url.replace(/\/+$/, '');
+}
+
+export async function setApiBaseUrl(url: string): Promise<void> {
+  await setItem(KEYS.API_URL, url.trim().replace(/\/+$/, ''));
+}
+
+export async function getAppearance(): Promise<AppearancePrefs> {
+  const prefs = await getItem<AppearancePrefs>(KEYS.APPEARANCE);
+  return { ...DEFAULT_APPEARANCE, ...prefs };
+}
+
+export async function setAppearance(prefs: AppearancePrefs): Promise<void> {
+  await setItem(KEYS.APPEARANCE, prefs);
+}
+
+export async function getCachedLinks(): Promise<LinkResponse[]> {
+  return (await getItem<LinkResponse[]>(KEYS.CACHED_LINKS)) ?? [];
+}
+
+export async function setCachedLinks(links: LinkResponse[]): Promise<void> {
+  await setItem(KEYS.CACHED_LINKS, links);
+}

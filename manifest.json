@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "ZLink — Gerenciador de Links",
+  "short_name": "ZLink",
+  "version": "1.0.0",
+  "description": "Salve, organize e acesse seus links e favoritos na nuvem em 1 clique.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "contextMenus",
+    "bookmarks",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://localhost:8080/*",
+    "https://*.znoque.com.br/*"
+  ],
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "ZLink — Salvar e acessar links",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.ts",
+    "type": "module"
+  }
+}

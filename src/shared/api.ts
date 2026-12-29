@@ -1,0 +1,153 @@
+import { clearSession, getApiBaseUrl, getSession, setSession } from './storage';
+import type {
+  AuthResponse,
+  ExtractedMetadata,
+  LinkRequest,
+  LinkResponse,
+  PagedResponse,
+} from './types';
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { skipAuth?: boolean } = {},
+): Promise<T> {
+  const baseUrl = await getApiBaseUrl();
+  const session = options.skipAuth ? null : await getSession();
+
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (session?.token) {
+    headers.set('Authorization', `Bearer ${session.token}`);
+  }
+
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401 && !options.skipAuth) {
+    await clearSession();
+    throw new ApiError('Sessão expirada. Faça login novamente.', 401);
+  }
+
+  if (!response.ok) {
+    let message = `Erro ${response.status}`;
+    try {
+      const data = (await response.json()) as {
+        detail?: string;
+        message?: string;
+        errors?: Record<string, string>;
+      };
+      if (data.errors) {
+        const firstError = Object.values(data.errors)[0];
+        if (firstError) message = firstError;
+      } else if (data.detail) {
+        message = data.detail;
+      } else if (data.message) {
+        message = data.message;
+      }
+    } catch {
+      // ignora erro de parse em respostas sem JSON
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export async function login(email: string, password: string): Promise<AuthResponse> {
+  const data = await request<AuthResponse>('/auth/login', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, password }),
+  });
+  await setSession({
+    token: data.token,
+    user: {
+      uuid: data.uuid,
+      name: data.name,
+      email: data.email,
+      avatarUrl: data.avatarUrl,
+      role: data.role,
+    },
+  });
+  return data;
+}
+
+export async function register(
+  name: string,
+  email: string,
+  password: string,
+): Promise<AuthResponse> {
+  const data = await request<AuthResponse>('/auth/register', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ name, email, password }),
+  });
+  await setSession({
+    token: data.token,
+    user: {
+      uuid: data.uuid,
+      name: data.name,
+      email: data.email,
+      avatarUrl: data.avatarUrl,
+      role: data.role,
+    },
+  });
+  return data;
+}
+
+export async function listLinks(params?: {
+  q?: string;
+  category?: string;
+  page?: number;
+  size?: number;
+}): Promise<PagedResponse<LinkResponse>> {
+  const search = new URLSearchParams();
+  if (params?.q) search.set('q', params.q);
+  if (params?.category) search.set('category', params.category);
+  search.set('page', String(params?.page ?? 0));
+  search.set('size', String(params?.size ?? 100));
+  search.set('sort', 'createdAt,desc');
+  return request<PagedResponse<LinkResponse>>(`/links?${search.toString()}`);
+}
+
+export async function createLink(payload: LinkRequest): Promise<LinkResponse> {
+  return request<LinkResponse>('/links', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateLink(id: string, payload: LinkRequest): Promise<LinkResponse> {
+  return request<LinkResponse>(`/links/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteLink(id: string): Promise<void> {
+  return request<void>(`/links/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function previewLink(url: string): Promise<ExtractedMetadata> {
+  const search = new URLSearchParams({ url });
+  return request<ExtractedMetadata>(`/links/preview?${search.toString()}`);
+}
