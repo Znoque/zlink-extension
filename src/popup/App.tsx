@@ -12,6 +12,7 @@ import {
   List,
   Loader2,
   LogOut,
+  MessageSquarePlus,
   Moon,
   Pencil,
   Plus,
@@ -55,6 +56,8 @@ import type {
 } from '../shared/types';
 import { AuthView } from './components/AuthView';
 import { Favicon } from './components/Favicon';
+import { FeedbackModal } from './components/FeedbackModal';
+import { FolderTree } from './components/FolderTree';
 import { LinkForm } from './components/LinkForm';
 import { Logo } from './components/Logo';
 
@@ -87,12 +90,14 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
   const [nav, setNav] = useState<NavTab>('tab');
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'title_asc' | 'title_desc'>('newest');
   const [period, setPeriod] = useState<'all' | 'today' | '7d' | '30d'>('all');
   const [editingLink, setEditingLink] = useState<Partial<LinkResponse> | null>(null);
+  const [linkToDelete, setLinkToDelete] = useState<LinkResponse | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingCurrent, setSavingCurrent] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -269,16 +274,51 @@ export default function App() {
     }
   }
 
-  async function handleDelete(link: LinkResponse) {
+  async function confirmDelete() {
+    if (!linkToDelete) return;
+    setDeleting(true);
     try {
-      await deleteLink(link.id);
-      const next = links.filter((l) => l.id !== link.id);
+      await deleteLink(linkToDelete.id);
+      const next = links.filter((l) => l.id !== linkToDelete.id);
       setLinks(next);
       await setCachedLinks(next);
       triggerFavoriteSyncIfNeeded();
+      setLinkToDelete(null);
       showToast('Link removido.');
     } catch {
       showToast('Erro ao remover link.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleMoveLinkToCategory(
+    linkId: string,
+    targetCategory: string | undefined,
+  ) {
+    const target = links.find((l) => l.id === linkId);
+    if (!target) return;
+    const currentNorm = target.category?.trim() || undefined;
+    if (currentNorm === targetCategory) return;
+
+    try {
+      const updated = await updateLink(target.id, {
+        url: target.url,
+        title: target.title,
+        description: target.description,
+        category: targetCategory,
+        tags: target.tags,
+        favorite: target.favorite,
+      });
+      const next = links.map((l) => (l.id === target.id ? updated : l));
+      setLinks(next);
+      await setCachedLinks(next);
+      triggerFavoriteSyncIfNeeded();
+      showToast(
+        targetCategory ? `Movido para "${targetCategory}"` : 'Movido para Sem pasta',
+      );
+    } catch {
+      showToast('Não foi possível mover o link.');
     }
   }
 
@@ -317,39 +357,6 @@ export default function App() {
     return links.find((l) => l.url === activeTab.url) ?? null;
   }, [activeTab, links]);
 
-  const folderView = useMemo(() => {
-    const currentPath = selectedCategory;
-    const subFolders = new Map<string, number>();
-    const directLinks: LinkResponse[] = [];
-
-    for (const l of links) {
-      const normalized =
-        l.category
-          ?.split('/')
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .join('/') || 'Sem pasta';
-
-      if (!currentPath) {
-        const top = normalized.split('/')[0];
-        subFolders.set(top, (subFolders.get(top) ?? 0) + 1);
-      } else if (normalized === currentPath) {
-        directLinks.push(l);
-      } else if (normalized.startsWith(`${currentPath}/`)) {
-        const rest = normalized.slice(currentPath.length + 1);
-        const nextSeg = rest.split('/')[0];
-        if (nextSeg) {
-          subFolders.set(nextSeg, (subFolders.get(nextSeg) ?? 0) + 1);
-        }
-      }
-    }
-
-    return {
-      folders: Array.from(subFolders.entries()).sort((a, b) => a[0].localeCompare(b[0])),
-      directLinks,
-    };
-  }, [links, selectedCategory]);
-
   const existingCategories = useMemo(
     () =>
       Array.from(
@@ -379,10 +386,6 @@ export default function App() {
             : 0;
 
     const list = links.filter((l) => {
-      if (nav === 'categories' && selectedCategory) {
-        const cat = l.category?.trim() || 'Sem pasta';
-        if (cat !== selectedCategory) return false;
-      }
       if ((nav === 'all' || q) && onlyFavorites && !l.favorite) {
         return false;
       }
@@ -412,7 +415,7 @@ export default function App() {
       const tb = (b.title || b.url).toLowerCase();
       return sortBy === 'title_asc' ? ta.localeCompare(tb) : tb.localeCompare(ta);
     });
-  }, [links, search, nav, selectedCategory, onlyFavorites, selectedTag, period, sortBy]);
+  }, [links, search, nav, onlyFavorites, selectedTag, period, sortBy]);
 
   const favoriteLinks = useMemo(() => links.filter((l) => l.favorite), [links]);
 
@@ -430,6 +433,18 @@ export default function App() {
         onSuccess={(s) => {
           setSession(s);
           void loadLinks();
+        }}
+      />
+    );
+  }
+
+  if (showFeedback) {
+    return (
+      <FeedbackModal
+        onClose={() => setShowFeedback(false)}
+        onSent={() => {
+          setShowFeedback(false);
+          showToast('Obrigado pelo feedback!');
         }}
       />
     );
@@ -512,7 +527,7 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => void handleDelete(link)}
+          onClick={() => setLinkToDelete(link)}
           className="zp-text-muted rounded p-1 hover:text-red-400 cursor-pointer"
           title="Excluir"
         >
@@ -790,73 +805,11 @@ export default function App() {
         )}
 
         {nav === 'categories' && !search.trim() && (
-          <div className="flex flex-col gap-2">
-            {selectedCategory ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const parts = selectedCategory.split('/');
-                    parts.pop();
-                    setSelectedCategory(parts.length > 0 ? parts.join('/') : null);
-                  }}
-                  className="zp-accent-text self-start text-xs font-medium hover:underline cursor-pointer"
-                >
-                  ← {selectedCategory.includes('/') ? 'Pasta anterior' : 'Todas as pastas'}
-                </button>
-                <h2 className="zp-text-primary px-1 text-sm font-semibold">
-                  {selectedCategory.replace(/\//g, ' / ')}
-                </h2>
-
-                {folderView.folders.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    {folderView.folders.map(([name, count]) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() =>
-                          setSelectedCategory(`${selectedCategory}/${name}`)
-                        }
-                        className="zp-card zp-border zp-hover flex items-center justify-between rounded-lg border px-3 py-2.5 text-left cursor-pointer"
-                      >
-                        <span className="zp-text-primary flex items-center gap-2 text-xs font-medium">
-                          <Folder className="zp-accent-text h-4 w-4" />
-                          {name}
-                        </span>
-                        <span className="zp-text-muted text-xs">{count}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {folderView.directLinks.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    {folderView.directLinks.map(renderLinkRow)}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
-                  Pastas / Categorias ({folderView.folders.length})
-                </span>
-                {folderView.folders.map(([cat, count]) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat)}
-                    className="zp-card zp-border zp-hover flex items-center justify-between rounded-lg border px-3 py-2.5 text-left cursor-pointer"
-                  >
-                    <span className="zp-text-primary flex items-center gap-2 text-xs font-medium">
-                      <Folder className="zp-accent-text h-4 w-4" />
-                      {cat}
-                    </span>
-                    <span className="zp-text-muted text-xs">{count}</span>
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
+          <FolderTree
+            links={links}
+            renderLinkRow={(l) => renderLinkRow(l)}
+            onMoveLink={handleMoveLinkToCategory}
+          />
         )}
 
         {nav === 'settings' && (
@@ -1065,20 +1018,56 @@ export default function App() {
               </label>
             </section>
 
-            {/* Versão Web / Servidor (seletor apenas em dev) */}
-            <section className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3">
+            {/* Versão Web, Feedback e Links Legais */}
+            <section className="zp-card zp-border flex flex-col gap-2.5 rounded-xl border p-3">
               <div className="flex items-center justify-between">
                 <span className="zp-text-primary flex items-center gap-1.5 text-xs font-semibold">
-                  <Globe className="h-3.5 w-3.5" /> ZLink Web
+                  <Globe className="h-3.5 w-3.5" /> ZLink Web & Suporte
                 </span>
                 <button
                   type="button"
                   onClick={() => handleOpen('https://link.znoque.com.br')}
-                  className="zp-accent-text flex items-center gap-1 text-[11px] hover:underline cursor-pointer"
+                  className="zp-accent-text flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
                 >
-                  Abrir versão Web <ExternalLink className="h-3 w-3" />
+                  Abrir Web <ExternalLink className="h-3 w-3" />
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowFeedback(true)}
+                className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] font-medium cursor-pointer"
+              >
+                <MessageSquarePlus className="zp-accent-text h-3.5 w-3.5" />
+                Enviar sugestão ou relatar bug
+              </button>
+
+              <div className="zp-text-muted flex items-center justify-center gap-3 pt-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => handleOpen('https://link.znoque.com.br/privacidade')}
+                  className="hover:underline cursor-pointer"
+                >
+                  Privacidade
+                </button>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={() => handleOpen('https://link.znoque.com.br/termos')}
+                  className="hover:underline cursor-pointer"
+                >
+                  Termos
+                </button>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={() => handleOpen('https://link.znoque.com.br/ajuda')}
+                  className="hover:underline cursor-pointer"
+                >
+                  Ajuda
+                </button>
+              </div>
+
               {import.meta.env.DEV && (
                 <div className="flex gap-1.5">
                   <button
@@ -1116,6 +1105,37 @@ export default function App() {
         )}
       </main>
 
+      {/* Modal de confirmação de exclusão */}
+      {linkToDelete && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
+          <div className="zp-card zp-border w-full rounded-xl border p-4 shadow-2xl">
+            <h3 className="zp-text-primary text-sm font-semibold">Excluir link?</h3>
+            <p className="zp-text-muted mt-1 truncate text-xs">
+              {linkToDelete.title || linkToDelete.url}
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setLinkToDelete(null)}
+                className="zp-elevated zp-border zp-text-muted flex-1 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60 cursor-pointer"
+              >
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast flutuante */}
       {toast && (
         <div className="pointer-events-none absolute right-3 bottom-14 left-3 rounded-lg bg-slate-900/95 px-3 py-2 text-center text-xs font-medium text-white shadow-lg ring-1 ring-white/10">
@@ -1138,10 +1158,7 @@ export default function App() {
             <button
               key={id}
               type="button"
-              onClick={() => {
-                setNav(id);
-                if (id !== 'categories') setSelectedCategory(null);
-              }}
+              onClick={() => setNav(id)}
               className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition cursor-pointer ${
                 active ? 'zp-accent-text' : 'zp-text-muted'
               }`}

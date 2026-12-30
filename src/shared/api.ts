@@ -197,6 +197,16 @@ export async function previewLink(url: string): Promise<ExtractedMetadata> {
   return request<ExtractedMetadata>(`/links/preview?${search.toString()}`);
 }
 
+export async function sendFeedback(
+  type: 'SUGESTAO' | 'BUG',
+  message: string,
+): Promise<void> {
+  await request<unknown>('/feedbacks', {
+    method: 'POST',
+    body: JSON.stringify({ type, message }),
+  });
+}
+
 export async function getOAuth2Providers(): Promise<
   Record<'google' | 'facebook' | 'apple', boolean>
 > {
