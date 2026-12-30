@@ -946,6 +946,13 @@ export default function App() {
                     {session.user.name}
                   </p>
                   <p className="zp-text-muted truncate text-[11px]">{session.user.email}</p>
+                  <button
+                    type="button"
+                    onClick={() => handleOpen('https://link.znoque.com.br/links')}
+                    className="zp-accent-text mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium hover:underline cursor-pointer"
+                  >
+                    Configurações da conta <ExternalLink className="h-2.5 w-2.5" />
+                  </button>
                 </div>
               </div>
               <button
