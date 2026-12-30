@@ -18,6 +18,8 @@ interface TreeNode {
 
 interface FolderTreeProps {
   links: LinkResponse[];
+  expandedFolders: string[];
+  onToggleFolder: (path: string) => void;
   renderLinkRow: (link: LinkResponse, options?: { draggable?: boolean }) => React.ReactNode;
   onMoveLink: (linkId: string, targetCategory: string | undefined) => Promise<void>;
 }
@@ -89,18 +91,19 @@ function buildTree(links: LinkResponse[]): {
   return { roots: finalize(rootMap), uncategorized };
 }
 
-export function FolderTree({ links, renderLinkRow, onMoveLink }: FolderTreeProps) {
+export function FolderTree({
+  links,
+  expandedFolders,
+  onToggleFolder,
+  renderLinkRow,
+  onMoveLink,
+}: FolderTreeProps) {
   const { roots, uncategorized } = useMemo(() => buildTree(links), [links]);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const expanded = useMemo(() => new Set(expandedFolders), [expandedFolders]);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
 
   function toggle(path: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+    onToggleFolder(path);
   }
 
   function handleDragOver(e: DragEvent, targetPath: string) {

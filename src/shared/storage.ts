@@ -4,6 +4,7 @@ import type {
   LinkResponse,
   SessionData,
   SyncPrefs,
+  UiState,
 } from './types';
 
 const KEYS = {
@@ -13,6 +14,7 @@ const KEYS = {
   CACHED_LINKS: 'zlink_cached_links',
   BOOKMARK_JOB: 'zlink_bookmark_job',
   SYNC_PREFS: 'zlink_sync_prefs',
+  UI_STATE: 'zlink_ui_state',
 } as const;
 
 export const DEFAULT_API_URL = 'https://link.znoque.com.br/api/v1';
@@ -122,4 +124,23 @@ export async function getSyncPrefs(): Promise<SyncPrefs> {
 
 export async function setSyncPrefs(prefs: SyncPrefs): Promise<void> {
   await setItem(KEYS.SYNC_PREFS, prefs);
+}
+
+export const DEFAULT_UI_STATE: UiState = {
+  nav: 'tab',
+  expandedFolders: [],
+  search: '',
+  onlyFavorites: false,
+  selectedTag: null,
+  sortBy: 'newest',
+  period: 'all',
+};
+
+export async function getUiState(): Promise<UiState> {
+  const state = await getItem<Partial<UiState>>(KEYS.UI_STATE);
+  return { ...DEFAULT_UI_STATE, ...state };
+}
+
+export async function setUiState(state: UiState): Promise<void> {
+  await setItem(KEYS.UI_STATE, state);
 }

@@ -94,3 +94,13 @@ export interface SyncPrefs {
   syncZLinkToBrowser: boolean;
   syncBrowserToZLink: boolean;
 }
+
+export interface UiState {
+  nav: 'tab' | 'all' | 'categories' | 'settings';
+  expandedFolders: string[];
+  search: string;
+  onlyFavorites: boolean;
+  selectedTag: string | null;
+  sortBy: 'newest' | 'oldest' | 'title_asc' | 'title_desc';
+  period: 'all' | 'today' | '7d' | '30d';
+}

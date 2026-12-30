@@ -28,6 +28,7 @@ import { createLink, deleteLink, listLinks, updateLink } from '../shared/api';
 import {
   DEFAULT_API_URL,
   DEFAULT_SYNC_PREFS,
+  DEFAULT_UI_STATE,
   LOCAL_API_URL,
   clearSession,
   getApiBaseUrl,
@@ -36,11 +37,13 @@ import {
   getCachedLinks,
   getSession,
   getSyncPrefs,
+  getUiState,
   setApiBaseUrl,
   setAppearance,
   setBookmarkJob,
   setCachedLinks,
   setSyncPrefs,
+  setUiState,
 } from '../shared/storage';
 import {
   PRIMARY_OPTIONS,
@@ -88,12 +91,21 @@ export default function App() {
   const [links, setLinks] = useState<LinkResponse[]>([]);
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
-  const [nav, setNav] = useState<NavTab>('tab');
-  const [search, setSearch] = useState('');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'title_asc' | 'title_desc'>('newest');
-  const [period, setPeriod] = useState<'all' | 'today' | '7d' | '30d'>('all');
+  const [nav, setNav] = useState<NavTab>(DEFAULT_UI_STATE.nav);
+  const [expandedFolders, setExpandedFolders] = useState<string[]>(
+    DEFAULT_UI_STATE.expandedFolders,
+  );
+  const [search, setSearch] = useState(DEFAULT_UI_STATE.search);
+  const [onlyFavorites, setOnlyFavorites] = useState(DEFAULT_UI_STATE.onlyFavorites);
+  const [selectedTag, setSelectedTag] = useState<string | null>(
+    DEFAULT_UI_STATE.selectedTag,
+  );
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'title_asc' | 'title_desc'>(
+    DEFAULT_UI_STATE.sortBy,
+  );
+  const [period, setPeriod] = useState<'all' | 'today' | '7d' | '30d'>(
+    DEFAULT_UI_STATE.period,
+  );
   const [editingLink, setEditingLink] = useState<Partial<LinkResponse> | null>(null);
   const [linkToDelete, setLinkToDelete] = useState<LinkResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -143,13 +155,14 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      const [prefs, savedSession, cached, url, job, sync] = await Promise.all([
+      const [prefs, savedSession, cached, url, job, sync, ui] = await Promise.all([
         getAppearance(),
         getSession(),
         getCachedLinks(),
         getApiBaseUrl(),
         getBookmarkJob(),
         getSyncPrefs(),
+        getUiState(),
       ]);
 
       setAppearanceState(prefs);
@@ -158,6 +171,13 @@ export default function App() {
       setLinks(cached);
       setSession(savedSession);
       setSyncPrefsState(sync);
+      setNav(ui.nav);
+      setExpandedFolders(ui.expandedFolders);
+      setSearch(ui.search);
+      setOnlyFavorites(ui.onlyFavorites);
+      setSelectedTag(ui.selectedTag);
+      setSortBy(ui.sortBy);
+      setPeriod(ui.period);
       if (job?.status === 'running' && Date.now() - job.updatedAt < 120_000) {
         setBookmarkJobState(job);
       } else if (job?.status === 'running') {
@@ -215,6 +235,25 @@ export default function App() {
       return () => chrome.storage.onChanged.removeListener(listener);
     }
   }, [loadLinks]);
+
+  useEffect(() => {
+    if (booting) return;
+    void setUiState({
+      nav,
+      expandedFolders,
+      search,
+      onlyFavorites,
+      selectedTag,
+      sortBy,
+      period,
+    });
+  }, [booting, nav, expandedFolders, search, onlyFavorites, selectedTag, sortBy, period]);
+
+  function handleToggleFolder(path: string) {
+    setExpandedFolders((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path],
+    );
+  }
 
   async function updateAppearancePref(patch: Partial<AppearancePrefs>) {
     const next = { ...appearance, ...patch };
@@ -807,6 +846,8 @@ export default function App() {
         {nav === 'categories' && !search.trim() && (
           <FolderTree
             links={links}
+            expandedFolders={expandedFolders}
+            onToggleFolder={handleToggleFolder}
             renderLinkRow={(l) => renderLinkRow(l)}
             onMoveLink={handleMoveLinkToCategory}
           />
