@@ -14,6 +14,7 @@ import {
   LogOut,
   MessageSquarePlus,
   Moon,
+  MoreVertical,
   Pencil,
   Plus,
   RefreshCw,
@@ -111,6 +112,7 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [savingCurrent, setSavingCurrent] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [apiUrl, setApiUrlState] = useState(DEFAULT_API_URL);
@@ -510,71 +512,134 @@ export default function App() {
     );
   }
 
-  const renderLinkRow = (link: LinkResponse) => (
-    <div
-      key={link.id}
-      className="zp-card zp-border zp-hover group flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition"
-    >
-      <Favicon src={link.faviconUrl} url={link.url} size={20} />
+  const renderLinkRow = (link: LinkResponse, options?: { compact?: boolean }) => {
+    const compact = Boolean(options?.compact);
+    const menuOpen = openMenuId === link.id;
 
-      <button
-        type="button"
-        onClick={() => handleOpen(link.url)}
-        className="min-w-0 flex-1 text-left cursor-pointer"
-        title={`Abrir ${link.url}`}
+    return (
+      <div
+        key={link.id}
+        className="zp-card zp-border zp-hover group relative flex items-center gap-2 rounded-lg border px-2.5 py-2 transition"
       >
-        <div className="zp-text-primary truncate text-xs font-medium">
-          {link.title || getHostname(link.url)}
-        </div>
-        <div className="zp-text-muted truncate text-[10px]">
-          {getHostname(link.url)}
-        </div>
-      </button>
+        <Favicon src={link.faviconUrl} url={link.url} size={20} />
 
-      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          onClick={() => void handleToggleFavorite(link)}
-          className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
-          title="Favorito"
+          onClick={() => handleOpen(link.url)}
+          className="min-w-0 flex-1 text-left cursor-pointer"
+          title={`Abrir ${link.url}`}
         >
-          <Star
-            className={`h-3.5 w-3.5 ${
-              link.favorite ? 'fill-amber-400 text-amber-400' : ''
-            }`}
-          />
+          <div className="zp-text-primary truncate text-xs font-medium">
+            {link.title || getHostname(link.url)}
+          </div>
+          <div className="zp-text-muted truncate text-[10px]">
+            {getHostname(link.url)}
+          </div>
         </button>
-        <button
-          type="button"
-          onClick={() => void handleCopy(link)}
-          className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
-          title="Copiar URL"
-        >
-          {copiedId === link.id ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => void handleToggleFavorite(link)}
+            className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+            title="Favorito"
+          >
+            <Star
+              className={`h-3.5 w-3.5 ${
+                link.favorite ? 'fill-amber-400 text-amber-400' : ''
+              }`}
+            />
+          </button>
+
+          {compact ? (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenuId(menuOpen ? null : link.id)}
+                onBlur={() => setTimeout(() => setOpenMenuId((id) => (id === link.id ? null : id)), 150)}
+                className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                title="Mais ações"
+              >
+                <MoreVertical className="h-3.5 w-3.5" />
+              </button>
+
+              {menuOpen && (
+                <div className="zp-card zp-border absolute top-full right-0 z-30 mt-1 flex w-32 flex-col gap-0.5 rounded-lg border p-1 shadow-xl">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setOpenMenuId(null);
+                      void handleCopy(link);
+                    }}
+                    className="zp-text-primary zp-hover flex items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] cursor-pointer"
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copiar URL
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setOpenMenuId(null);
+                      setEditingLink(link);
+                    }}
+                    className="zp-text-primary zp-hover flex items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setOpenMenuId(null);
+                      setLinkToDelete(link);
+                    }}
+                    className="zp-hover flex items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-red-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Excluir
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
-            <Copy className="h-3.5 w-3.5" />
+            <>
+              <button
+                type="button"
+                onClick={() => void handleCopy(link)}
+                className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                title="Copiar URL"
+              >
+                {copiedId === link.id ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingLink(link)}
+                className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                title="Editar"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLinkToDelete(link)}
+                className="zp-text-muted rounded p-1 hover:text-red-400 cursor-pointer"
+                title="Excluir"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
           )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setEditingLink(link)}
-          className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
-          title="Editar"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setLinkToDelete(link)}
-          className="zp-text-muted rounded p-1 hover:text-red-400 cursor-pointer"
-          title="Excluir"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="zp-bg relative flex h-full flex-col">
@@ -848,7 +913,7 @@ export default function App() {
             links={links}
             expandedFolders={expandedFolders}
             onToggleFolder={handleToggleFolder}
-            renderLinkRow={(l) => renderLinkRow(l)}
+            renderLinkRow={(l) => renderLinkRow(l, { compact: true })}
             onMoveLink={handleMoveLinkToCategory}
           />
         )}
