@@ -772,7 +772,7 @@ export default function App() {
                 <h2 className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
                   Favoritos ({favoriteLinks.length})
                 </h2>
-                {favoriteLinks.slice(0, 6).map(renderLinkRow)}
+                {favoriteLinks.slice(0, 6).map((l) => renderLinkRow(l))}
               </section>
             )}
 
@@ -797,7 +797,7 @@ export default function App() {
                   Nenhum link salvo ainda.
                 </p>
               ) : (
-                links.slice(0, 8).map(renderLinkRow)
+                links.slice(0, 8).map((l) => renderLinkRow(l))
               )}
             </section>
           </div>
@@ -902,7 +902,7 @@ export default function App() {
                   Nenhum link encontrado.
                 </p>
               ) : (
-                filteredLinks.map(renderLinkRow)
+                filteredLinks.map((l) => renderLinkRow(l))
               )}
             </div>
           </div>
