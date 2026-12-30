@@ -70,22 +70,28 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+async function persistAuthIfComplete(data: AuthResponse): Promise<void> {
+  if (data.token && !data.requiresTwoFactor && !data.requiresEmailVerification) {
+    await setSession({
+      token: data.token,
+      user: {
+        uuid: data.uuid,
+        name: data.name,
+        email: data.email,
+        avatarUrl: data.avatarUrl,
+        role: data.role,
+      },
+    });
+  }
+}
+
 export async function login(email: string, password: string): Promise<AuthResponse> {
   const data = await request<AuthResponse>('/auth/login', {
     method: 'POST',
     skipAuth: true,
     body: JSON.stringify({ email, password }),
   });
-  await setSession({
-    token: data.token,
-    user: {
-      uuid: data.uuid,
-      name: data.name,
-      email: data.email,
-      avatarUrl: data.avatarUrl,
-      role: data.role,
-    },
-  });
+  await persistAuthIfComplete(data);
   return data;
 }
 
@@ -99,17 +105,56 @@ export async function register(
     skipAuth: true,
     body: JSON.stringify({ name, email, password }),
   });
-  await setSession({
-    token: data.token,
-    user: {
-      uuid: data.uuid,
-      name: data.name,
-      email: data.email,
-      avatarUrl: data.avatarUrl,
-      role: data.role,
-    },
-  });
+  await persistAuthIfComplete(data);
   return data;
+}
+
+export async function verifyEmail(email: string, code: string): Promise<AuthResponse> {
+  const data = await request<AuthResponse>('/auth/verify-email', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, code }),
+  });
+  await persistAuthIfComplete(data);
+  return data;
+}
+
+export async function resendVerification(email: string): Promise<void> {
+  await request<unknown>('/auth/resend-verification', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function verifyTwoFactor(email: string, code: string): Promise<AuthResponse> {
+  const data = await request<AuthResponse>('/auth/verify-2fa', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, code }),
+  });
+  await persistAuthIfComplete(data);
+  return data;
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await request<unknown>('/auth/forgot-password', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<void> {
+  await request<unknown>('/auth/reset-password', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, code, newPassword }),
+  });
 }
 
 export async function listLinks(params?: {
@@ -152,8 +197,12 @@ export async function previewLink(url: string): Promise<ExtractedMetadata> {
   return request<ExtractedMetadata>(`/links/preview?${search.toString()}`);
 }
 
-export async function getOAuth2Providers(): Promise<Record<string, boolean>> {
-  return request<Record<string, boolean>>('/auth/oauth2/providers', { skipAuth: true });
+export async function getOAuth2Providers(): Promise<
+  Record<'google' | 'facebook' | 'apple', boolean>
+> {
+  return request<Record<'google' | 'facebook' | 'apple', boolean>>('/auth/oauth2/providers', {
+    skipAuth: true,
+  });
 }
 
 export async function exchangeOAuth2Code(code: string): Promise<AuthResponse> {

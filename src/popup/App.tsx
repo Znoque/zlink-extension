@@ -90,6 +90,8 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'title_asc' | 'title_desc'>('newest');
+  const [period, setPeriod] = useState<'all' | 'today' | '7d' | '30d'>('all');
   const [editingLink, setEditingLink] = useState<Partial<LinkResponse> | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingCurrent, setSavingCurrent] = useState(false);
@@ -366,7 +368,17 @@ export default function App() {
 
   const filteredLinks = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return links.filter((l) => {
+    const now = Date.now();
+    const periodCutoff =
+      period === 'today'
+        ? new Date().setHours(0, 0, 0, 0)
+        : period === '7d'
+          ? now - 7 * 86_400_000
+          : period === '30d'
+            ? now - 30 * 86_400_000
+            : 0;
+
+    const list = links.filter((l) => {
       if (nav === 'categories' && selectedCategory) {
         const cat = l.category?.trim() || 'Sem pasta';
         if (cat !== selectedCategory) return false;
@@ -378,6 +390,10 @@ export default function App() {
         const hasTag = l.tags?.some((t) => t.toLowerCase() === selectedTag.toLowerCase());
         if (!hasTag) return false;
       }
+      if ((nav === 'all' || q) && periodCutoff > 0) {
+        const created = Date.parse(l.createdAt);
+        if (!Number.isNaN(created) && created < periodCutoff) return false;
+      }
       if (!q) return true;
       return (
         l.title?.toLowerCase().includes(q) ||
@@ -386,7 +402,17 @@ export default function App() {
         l.tags?.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [links, search, nav, selectedCategory, onlyFavorites, selectedTag]);
+
+    if (sortBy === 'newest') return list;
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+      }
+      const ta = (a.title || a.url).toLowerCase();
+      const tb = (b.title || b.url).toLowerCase();
+      return sortBy === 'title_asc' ? ta.localeCompare(tb) : tb.localeCompare(ta);
+    });
+  }, [links, search, nav, selectedCategory, onlyFavorites, selectedTag, period, sortBy]);
 
   const favoriteLinks = useMemo(() => links.filter((l) => l.favorite), [links]);
 
@@ -660,20 +686,44 @@ export default function App() {
 
         {(nav === 'all' || (nav === 'tab' && search.trim())) && (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1">
+            <div className="flex items-center justify-between gap-2 px-1">
               <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
                 {search.trim()
                   ? `Resultados (${filteredLinks.length})`
                   : `Todos os links (${filteredLinks.length})`}
               </span>
-              <button
-                type="button"
-                onClick={() => void loadLinks()}
-                className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
-                title="Atualizar"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingLinks ? 'animate-spin' : ''}`} />
-              </button>
+              <div className="flex items-center gap-1">
+                <select
+                  aria-label="Período"
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value as typeof period)}
+                  className="zp-card zp-border zp-text-muted rounded border px-1.5 py-0.5 text-[10px] outline-none cursor-pointer"
+                >
+                  <option value="all">Tudo</option>
+                  <option value="today">Hoje</option>
+                  <option value="7d">7 dias</option>
+                  <option value="30d">30 dias</option>
+                </select>
+                <select
+                  aria-label="Ordenação"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  className="zp-card zp-border zp-text-muted rounded border px-1.5 py-0.5 text-[10px] outline-none cursor-pointer"
+                >
+                  <option value="newest">Recentes</option>
+                  <option value="oldest">Antigos</option>
+                  <option value="title_asc">A–Z</option>
+                  <option value="title_desc">Z–A</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void loadLinks()}
+                  className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                  title="Atualizar"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingLinks ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
             {/* Filtros rápidos: Favoritos e Tags */}

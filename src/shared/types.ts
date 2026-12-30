@@ -5,6 +5,8 @@ export interface AuthResponse {
   email: string;
   avatarUrl?: string;
   role?: 'USER' | 'ADMIN';
+  requiresTwoFactor?: boolean;
+  requiresEmailVerification?: boolean;
 }
 
 export interface LinkRequest {

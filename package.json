@@ -1,6 +1,6 @@
 {
   "name": "zlink-extension",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Extensão de navegador Manifest V3 para o ZLink — gerenciador de links e favoritos na nuvem.",
   "type": "module",
