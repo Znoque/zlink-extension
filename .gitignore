@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-firefox/
 release/
+store-assets/
 .env
 .env.local
 *.log

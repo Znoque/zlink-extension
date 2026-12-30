@@ -50,15 +50,20 @@ rmSync(firefoxZip, { force: true });
 
 function createZip(sourceDir, outZip) {
   if (process.platform === 'win32') {
-    execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-Command',
-        `Compress-Archive -Path '${sourceDir}\\*' -DestinationPath '${outZip}' -Force`,
-      ],
-      { stdio: 'inherit' },
-    );
+    const psScript = `
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$src = (Resolve-Path '${sourceDir}').Path
+$zip = [System.IO.Compression.ZipFile]::Open('${outZip}', [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+  Get-ChildItem -Path $src -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($src.Length + 1).Replace('\\', '/')
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+  }
+} finally {
+  $zip.Dispose()
+}`;
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', psScript], { stdio: 'inherit' });
   } else {
     execFileSync('zip', ['-r', '-q', outZip, '.'], { cwd: sourceDir, stdio: 'inherit' });
   }
