@@ -26,6 +26,7 @@ import {
 import { createLink, deleteLink, listLinks, updateLink } from '../shared/api';
 import {
   DEFAULT_API_URL,
+  DEFAULT_SYNC_PREFS,
   LOCAL_API_URL,
   clearSession,
   getApiBaseUrl,
@@ -33,10 +34,12 @@ import {
   getBookmarkJob,
   getCachedLinks,
   getSession,
+  getSyncPrefs,
   setApiBaseUrl,
   setAppearance,
   setBookmarkJob,
   setCachedLinks,
+  setSyncPrefs,
 } from '../shared/storage';
 import {
   PRIMARY_OPTIONS,
@@ -48,6 +51,7 @@ import type {
   BookmarkJobStatus,
   LinkResponse,
   SessionData,
+  SyncPrefs,
 } from '../shared/types';
 import { AuthView } from './components/AuthView';
 import { Favicon } from './components/Favicon';
@@ -92,6 +96,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [apiUrl, setApiUrlState] = useState(DEFAULT_API_URL);
   const [bookmarkJob, setBookmarkJobState] = useState<BookmarkJobStatus | null>(null);
+  const [syncPrefs, setSyncPrefsState] = useState<SyncPrefs>(DEFAULT_SYNC_PREFS);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -131,12 +136,13 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      const [prefs, savedSession, cached, url, job] = await Promise.all([
+      const [prefs, savedSession, cached, url, job, sync] = await Promise.all([
         getAppearance(),
         getSession(),
         getCachedLinks(),
         getApiBaseUrl(),
         getBookmarkJob(),
+        getSyncPrefs(),
       ]);
 
       setAppearanceState(prefs);
@@ -144,6 +150,7 @@ export default function App() {
       setApiUrlState(url);
       setLinks(cached);
       setSession(savedSession);
+      setSyncPrefsState(sync);
       if (job?.status === 'running' && Date.now() - job.updatedAt < 120_000) {
         setBookmarkJobState(job);
       } else if (job?.status === 'running') {
@@ -209,6 +216,19 @@ export default function App() {
     await setAppearance(next);
   }
 
+  function triggerFavoriteSyncIfNeeded() {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'TRIGGER_FAVORITE_SYNC' });
+    }
+  }
+
+  async function updateSyncPref(patch: Partial<SyncPrefs>) {
+    const next = { ...syncPrefs, ...patch };
+    setSyncPrefsState(next);
+    await setSyncPrefs(next);
+    triggerFavoriteSyncIfNeeded();
+  }
+
   async function handleQuickSaveCurrentTab() {
     if (!activeTab) return;
     setSavingCurrent(true);
@@ -241,6 +261,7 @@ export default function App() {
       const next = links.map((l) => (l.id === link.id ? updatedItem : l));
       setLinks(next);
       await setCachedLinks(next);
+      triggerFavoriteSyncIfNeeded();
     } catch {
       showToast('Não foi possível atualizar favorito.');
     }
@@ -252,6 +273,7 @@ export default function App() {
       const next = links.filter((l) => l.id !== link.id);
       setLinks(next);
       await setCachedLinks(next);
+      triggerFavoriteSyncIfNeeded();
       showToast('Link removido.');
     } catch {
       showToast('Erro ao remover link.');
@@ -293,14 +315,38 @@ export default function App() {
     return links.find((l) => l.url === activeTab.url) ?? null;
   }, [activeTab, links]);
 
-  const categories = useMemo(() => {
-    const map = new Map<string, number>();
+  const folderView = useMemo(() => {
+    const currentPath = selectedCategory;
+    const subFolders = new Map<string, number>();
+    const directLinks: LinkResponse[] = [];
+
     for (const l of links) {
-      const cat = l.category?.trim() || 'Sem pasta';
-      map.set(cat, (map.get(cat) ?? 0) + 1);
+      const normalized =
+        l.category
+          ?.split('/')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join('/') || 'Sem pasta';
+
+      if (!currentPath) {
+        const top = normalized.split('/')[0];
+        subFolders.set(top, (subFolders.get(top) ?? 0) + 1);
+      } else if (normalized === currentPath) {
+        directLinks.push(l);
+      } else if (normalized.startsWith(`${currentPath}/`)) {
+        const rest = normalized.slice(currentPath.length + 1);
+        const nextSeg = rest.split('/')[0];
+        if (nextSeg) {
+          subFolders.set(nextSeg, (subFolders.get(nextSeg) ?? 0) + 1);
+        }
+      }
     }
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [links]);
+
+    return {
+      folders: Array.from(subFolders.entries()).sort((a, b) => a[0].localeCompare(b[0])),
+      directLinks,
+    };
+  }, [links, selectedCategory]);
 
   const existingCategories = useMemo(
     () =>
@@ -376,6 +422,7 @@ export default function App() {
             : links.map((l) => (l.id === saved.id ? saved : l));
           setLinks(next);
           void setCachedLinks(next);
+          triggerFavoriteSyncIfNeeded();
           setEditingLink(null);
           showToast(isNew ? 'Link salvo!' : 'Link atualizado!');
         }}
@@ -698,24 +745,52 @@ export default function App() {
               <>
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory(null)}
+                  onClick={() => {
+                    const parts = selectedCategory.split('/');
+                    parts.pop();
+                    setSelectedCategory(parts.length > 0 ? parts.join('/') : null);
+                  }}
                   className="zp-accent-text self-start text-xs font-medium hover:underline cursor-pointer"
                 >
-                  ← Todas as pastas
+                  ← {selectedCategory.includes('/') ? 'Pasta anterior' : 'Todas as pastas'}
                 </button>
                 <h2 className="zp-text-primary px-1 text-sm font-semibold">
-                  {selectedCategory}
+                  {selectedCategory.replace(/\//g, ' / ')}
                 </h2>
-                <div className="flex flex-col gap-1.5">
-                  {filteredLinks.map(renderLinkRow)}
-                </div>
+
+                {folderView.folders.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {folderView.folders.map(([name, count]) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCategory(`${selectedCategory}/${name}`)
+                        }
+                        className="zp-card zp-border zp-hover flex items-center justify-between rounded-lg border px-3 py-2.5 text-left cursor-pointer"
+                      >
+                        <span className="zp-text-primary flex items-center gap-2 text-xs font-medium">
+                          <Folder className="zp-accent-text h-4 w-4" />
+                          {name}
+                        </span>
+                        <span className="zp-text-muted text-xs">{count}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {folderView.directLinks.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {folderView.directLinks.map(renderLinkRow)}
+                  </div>
+                )}
               </>
             ) : (
               <>
                 <span className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
-                  Pastas / Categorias ({categories.length})
+                  Pastas / Categorias ({folderView.folders.length})
                 </span>
-                {categories.map(([cat, count]) => (
+                {folderView.folders.map(([cat, count]) => (
                   <button
                     key={cat}
                     type="button"
@@ -888,6 +963,56 @@ export default function App() {
                   </button>
                 </div>
               )}
+            </section>
+
+            {/* Sincronização Automática Bidirecional */}
+            <section className="zp-card zp-border flex flex-col gap-2.5 rounded-xl border p-3">
+              <div className="flex items-center justify-between">
+                <span className="zp-text-primary text-xs font-semibold">
+                  Sincronização Automática
+                </span>
+                <span className="zp-accent-soft zp-accent-text rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase">
+                  Beta
+                </span>
+              </div>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <div className="min-w-0">
+                  <p className="zp-text-primary text-[11px] font-medium">
+                    Favoritos do ZLink → Navegador
+                  </p>
+                  <p className="zp-text-muted text-[10px]">
+                    Espelha links com ★ na pasta ZLink e subpastas.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={syncPrefs.syncZLinkToBrowser}
+                  onChange={(e) =>
+                    void updateSyncPref({ syncZLinkToBrowser: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-indigo-500 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <div className="min-w-0">
+                  <p className="zp-text-primary text-[11px] font-medium">
+                    Navegador → ZLink
+                  </p>
+                  <p className="zp-text-muted text-[10px]">
+                    Envia novos favoritos e edições do navegador ao ZLink.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={syncPrefs.syncBrowserToZLink}
+                  onChange={(e) =>
+                    void updateSyncPref({ syncBrowserToZLink: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-indigo-500 cursor-pointer"
+                />
+              </label>
             </section>
 
             {/* Servidor / Web */}

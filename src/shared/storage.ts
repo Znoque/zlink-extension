@@ -3,6 +3,7 @@ import type {
   BookmarkJobStatus,
   LinkResponse,
   SessionData,
+  SyncPrefs,
 } from './types';
 
 const KEYS = {
@@ -11,6 +12,7 @@ const KEYS = {
   APPEARANCE: 'zlink_appearance',
   CACHED_LINKS: 'zlink_cached_links',
   BOOKMARK_JOB: 'zlink_bookmark_job',
+  SYNC_PREFS: 'zlink_sync_prefs',
 } as const;
 
 export const DEFAULT_API_URL = 'https://link.znoque.com.br/api/v1';
@@ -103,4 +105,18 @@ export async function setBookmarkJob(job: BookmarkJobStatus | null): Promise<voi
     return;
   }
   await setItem(KEYS.BOOKMARK_JOB, job);
+}
+
+export const DEFAULT_SYNC_PREFS: SyncPrefs = {
+  syncZLinkToBrowser: false,
+  syncBrowserToZLink: false,
+};
+
+export async function getSyncPrefs(): Promise<SyncPrefs> {
+  const prefs = await getItem<SyncPrefs>(KEYS.SYNC_PREFS);
+  return { ...DEFAULT_SYNC_PREFS, ...prefs };
+}
+
+export async function setSyncPrefs(prefs: SyncPrefs): Promise<void> {
+  await setItem(KEYS.SYNC_PREFS, prefs);
 }

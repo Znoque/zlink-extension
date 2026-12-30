@@ -87,3 +87,8 @@ export interface BookmarkJobStatus {
   message: string;
   updatedAt: number;
 }
+
+export interface SyncPrefs {
+  syncZLinkToBrowser: boolean;
+  syncBrowserToZLink: boolean;
+}

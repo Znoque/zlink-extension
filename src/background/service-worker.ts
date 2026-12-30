@@ -1,7 +1,14 @@
-import { createLink, exchangeOAuth2Code, listLinks } from '../shared/api';
+import {
+  createLink,
+  deleteLink,
+  exchangeOAuth2Code,
+  listLinks,
+  updateLink,
+} from '../shared/api';
 import {
   getApiBaseUrl,
   getSession,
+  getSyncPrefs,
   setBookmarkJob,
   setCachedLinks,
 } from '../shared/storage';
@@ -11,6 +18,10 @@ const MENU_SAVE_PAGE = 'zlink-save-page';
 const MENU_SAVE_LINK = 'zlink-save-link';
 const CMD_SAVE_CURRENT_TAB = 'save-current-tab';
 const OAUTH_TAB_KEY = 'zlink_pending_oauth_tab';
+const SYNC_ALARM_NAME = 'zlink-auto-sync';
+
+let activeJobRunning = false;
+let isApplyingBrowserSync = false;
 
 async function setPendingAuthTabId(tabId: number | null): Promise<void> {
   if (chrome.storage?.session) {
@@ -45,8 +56,22 @@ function registerMenus(): void {
   });
 }
 
+async function configureSyncAlarm(): Promise<void> {
+  const prefs = await getSyncPrefs();
+  if (prefs.syncZLinkToBrowser) {
+    chrome.alarms.create(SYNC_ALARM_NAME, { periodInMinutes: 5 });
+  } else {
+    await chrome.alarms.clear(SYNC_ALARM_NAME);
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   registerMenus();
+  void configureSyncAlarm();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void configureSyncAlarm();
 });
 
 async function flashBadge(text: string, color: string): Promise<void> {
@@ -87,9 +112,17 @@ async function fetchAllZLinkLinks(): Promise<LinkResponse[]> {
   return all;
 }
 
+function splitCategorySegments(category?: string): string[] {
+  if (!category) return [];
+  return category
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function flattenBookmarks(
   nodes: chrome.bookmarks.BookmarkTreeNode[],
-  folderName = '',
+  folderPath = '',
 ): Array<{ title: string; url: string; category?: string }> {
   const result: Array<{ title: string; url: string; category?: string }> = [];
   for (const node of nodes) {
@@ -97,12 +130,18 @@ function flattenBookmarks(
       result.push({
         title: node.title || node.url,
         url: node.url,
-        category: folderName || undefined,
+        category: folderPath || undefined,
       });
     }
     if (node.children) {
-      const nextFolder = node.title && node.id !== '0' ? node.title : folderName;
-      result.push(...flattenBookmarks(node.children, nextFolder));
+      const cleanName = node.title?.trim().replace(/\//g, '-') || '';
+      const isRoot = node.id === '0' || !cleanName || cleanName.toLowerCase() === 'zlink';
+      const nextPath = isRoot
+        ? folderPath
+        : folderPath
+          ? `${folderPath}/${cleanName}`
+          : cleanName;
+      result.push(...flattenBookmarks(node.children, nextPath));
     }
   }
   return result;
@@ -115,7 +154,182 @@ function collectUrls(nodes: chrome.bookmarks.BookmarkTreeNode[], out: Set<string
   }
 }
 
-let activeJobRunning = false;
+async function getOrCreateZLinkRootFolder(): Promise<chrome.bookmarks.BookmarkTreeNode> {
+  const tree = await chrome.bookmarks.getTree();
+  const rootChildren = tree[0]?.children ?? [];
+  const barFolder =
+    rootChildren.find(
+      (c) => c.id === '1' || c.id === 'toolbar_____' || /barra|toolbar|bar/i.test(c.title),
+    ) ?? rootChildren[0];
+
+  if (!barFolder) {
+    throw new Error('Não foi possível localizar a pasta de favoritos do navegador.');
+  }
+
+  let zlinkFolder = barFolder.children?.find(
+    (c) => !c.url && c.title.toLowerCase() === 'zlink',
+  );
+  if (!zlinkFolder) {
+    zlinkFolder = await chrome.bookmarks.create({
+      parentId: barFolder.id,
+      title: 'ZLink',
+    });
+  }
+  return zlinkFolder;
+}
+
+async function ensureCategoryFolderPath(
+  rootFolderId: string,
+  categoryPath: string,
+  folderCache: Map<string, string>,
+): Promise<string> {
+  const segments = splitCategorySegments(categoryPath);
+  let parentId = rootFolderId;
+  let accumulated = '';
+
+  for (const seg of segments) {
+    accumulated = accumulated ? `${accumulated}/${seg.toLowerCase()}` : seg.toLowerCase();
+    let folderId = folderCache.get(accumulated);
+    if (!folderId) {
+      const children = await chrome.bookmarks.getChildren(parentId);
+      const existing = children.find((c) => !c.url && c.title.toLowerCase() === seg.toLowerCase());
+      if (existing) {
+        folderId = existing.id;
+      } else {
+        const created = await chrome.bookmarks.create({ parentId, title: seg });
+        folderId = created.id;
+      }
+      folderCache.set(accumulated, folderId);
+    }
+    parentId = folderId;
+  }
+
+  return parentId;
+}
+
+function indexSubTree(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+  currentPath: string,
+  folderCache: Map<string, string>,
+  existingByUrl: Map<string, { node: chrome.bookmarks.BookmarkTreeNode; folderPath: string }>,
+): void {
+  for (const node of nodes) {
+    if (node.url) {
+      existingByUrl.set(node.url, { node, folderPath: currentPath });
+    } else if (node.title) {
+      const nextPath = currentPath ? `${currentPath}/${node.title}` : node.title;
+      folderCache.set(nextPath.toLowerCase(), node.id);
+      if (node.children) {
+        indexSubTree(node.children, nextPath, folderCache, existingByUrl);
+      }
+    }
+  }
+}
+
+async function pruneEmptyFolders(folderId: string, isRoot = false): Promise<boolean> {
+  const children = await chrome.bookmarks.getChildren(folderId);
+  let hasContent = false;
+  for (const child of children) {
+    if (child.url) {
+      hasContent = true;
+    } else {
+      const childHasContent = await pruneEmptyFolders(child.id, false);
+      if (childHasContent) hasContent = true;
+    }
+  }
+  if (!isRoot && !hasContent) {
+    await chrome.bookmarks.remove(folderId);
+    return false;
+  }
+  return hasContent;
+}
+
+/**
+ * Sincroniza apenas os links marcados como favoritos (★) no ZLink para a pasta ZLink do navegador,
+ * mantendo subpastas aninhadas por categoria e removendo da pasta ZLink o que deixou de ser favorito.
+ */
+async function syncFavoritesToBrowser(): Promise<void> {
+  const prefs = await getSyncPrefs();
+  if (!prefs.syncZLinkToBrowser) return;
+
+  const session = await getSession();
+  if (!session?.token) return;
+
+  isApplyingBrowserSync = true;
+  try {
+    const allLinks = await fetchAllZLinkLinks();
+    await setCachedLinks(allLinks);
+    const favorites = allLinks.filter((l) => l.favorite);
+
+    const zlinkFolder = await getOrCreateZLinkRootFolder();
+    const subTree = await chrome.bookmarks.getSubTree(zlinkFolder.id);
+    const folderCache = new Map<string, string>();
+    const existingByUrl = new Map<
+      string,
+      { node: chrome.bookmarks.BookmarkTreeNode; folderPath: string }
+    >();
+
+    indexSubTree(subTree[0]?.children ?? [], '', folderCache, existingByUrl);
+
+    const favoriteUrls = new Set(favorites.map((f) => f.url));
+
+    for (const [url, entry] of existingByUrl.entries()) {
+      if (!favoriteUrls.has(url)) {
+        await chrome.bookmarks.remove(entry.node.id);
+      }
+    }
+
+    for (const fav of favorites) {
+      const targetPath = splitCategorySegments(fav.category).join('/');
+      const targetTitle = fav.title || fav.url;
+      const targetParentId = targetPath
+        ? await ensureCategoryFolderPath(zlinkFolder.id, targetPath, folderCache)
+        : zlinkFolder.id;
+
+      const existing = existingByUrl.get(fav.url);
+      if (!existing) {
+        await chrome.bookmarks.create({
+          parentId: targetParentId,
+          title: targetTitle,
+          url: fav.url,
+        });
+      } else {
+        if (existing.node.title !== targetTitle) {
+          await chrome.bookmarks.update(existing.node.id, { title: targetTitle });
+        }
+        if (existing.folderPath.toLowerCase() !== targetPath.toLowerCase()) {
+          await chrome.bookmarks.move(existing.node.id, { parentId: targetParentId });
+        }
+      }
+    }
+
+    await pruneEmptyFolders(zlinkFolder.id, true);
+  } catch {
+    // ignora erros pontuais de rede em sync silencioso
+  } finally {
+    isApplyingBrowserSync = false;
+  }
+}
+
+async function getFolderPath(parentId?: string): Promise<string | undefined> {
+  const segments: string[] = [];
+  let currentId = parentId;
+
+  while (currentId && currentId !== '0') {
+    try {
+      const [node] = await chrome.bookmarks.get(currentId);
+      if (!node || !node.parentId || node.parentId === '0') break;
+      const title = node.title?.trim().replace(/\//g, '-');
+      if (!title || title.toLowerCase() === 'zlink') break;
+      segments.unshift(title);
+      currentId = node.parentId;
+    } catch {
+      break;
+    }
+  }
+
+  return segments.length > 0 ? segments.join('/') : undefined;
+}
 
 async function runBookmarkImport(): Promise<void> {
   if (activeJobRunning) return;
@@ -221,11 +435,7 @@ async function runBookmarkExport(): Promise<void> {
       updatedAt: Date.now(),
     });
 
-    const [links, tree] = await Promise.all([
-      fetchAllZLinkLinks(),
-      chrome.bookmarks.getTree(),
-    ]);
-
+    const links = await fetchAllZLinkLinks();
     if (links.length === 0) {
       await setBookmarkJob({
         type: 'export',
@@ -238,36 +448,14 @@ async function runBookmarkExport(): Promise<void> {
       return;
     }
 
-    const rootChildren = tree[0]?.children ?? [];
-    const barFolder =
-      rootChildren.find(
-        (c) => c.id === '1' || c.id === 'toolbar_____' || /barra|toolbar|bar/i.test(c.title),
-      ) ?? rootChildren[0];
-
-    if (!barFolder) {
-      throw new Error('Não foi possível localizar a pasta de favoritos do navegador.');
-    }
-
-    let zlinkFolder = barFolder.children?.find(
-      (c) => !c.url && c.title.toLowerCase() === 'zlink',
-    );
-    if (!zlinkFolder) {
-      zlinkFolder = await chrome.bookmarks.create({
-        parentId: barFolder.id,
-        title: 'ZLink',
-      });
-    }
+    isApplyingBrowserSync = true;
+    const zlinkFolder = await getOrCreateZLinkRootFolder();
 
     const existingUrls = new Set<string>();
+    const folderCache = new Map<string, string>();
     const subTree = await chrome.bookmarks.getSubTree(zlinkFolder.id);
     collectUrls(subTree, existingUrls);
-
-    const categoryFolders = new Map<string, string>();
-    for (const child of subTree[0]?.children ?? []) {
-      if (!child.url && child.title) {
-        categoryFolders.set(child.title.toLowerCase(), child.id);
-      }
-    }
+    indexSubTree(subTree[0]?.children ?? [], '', folderCache, new Map());
 
     let exported = 0;
     let skipped = 0;
@@ -288,21 +476,10 @@ async function runBookmarkExport(): Promise<void> {
         continue;
       }
 
-      let targetParentId = zlinkFolder.id;
-      const cat = link.category?.trim();
-      if (cat) {
-        const key = cat.toLowerCase();
-        let catId = categoryFolders.get(key);
-        if (!catId) {
-          const createdFolder = await chrome.bookmarks.create({
-            parentId: zlinkFolder.id,
-            title: cat,
-          });
-          catId = createdFolder.id;
-          categoryFolders.set(key, catId);
-        }
-        targetParentId = catId;
-      }
+      const targetPath = splitCategorySegments(link.category).join('/');
+      const targetParentId = targetPath
+        ? await ensureCategoryFolderPath(zlinkFolder.id, targetPath, folderCache)
+        : zlinkFolder.id;
 
       await chrome.bookmarks.create({
         parentId: targetParentId,
@@ -341,6 +518,7 @@ async function runBookmarkExport(): Promise<void> {
     await flashBadge('!', '#ef4444');
     notify('ZLink — Erro na exportação', msg);
   } finally {
+    isApplyingBrowserSync = false;
     activeJobRunning = false;
   }
 }
@@ -372,11 +550,7 @@ async function saveUrlToZLink(url?: string, title?: string): Promise<void> {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const url = info.menuItemId === MENU_SAVE_LINK ? info.linkUrl : info.pageUrl || tab?.url;
-  const title =
-    info.menuItemId === MENU_SAVE_LINK
-      ? info.selectionText
-      : tab?.title;
-
+  const title = info.menuItemId === MENU_SAVE_LINK ? info.selectionText : tab?.title;
   void saveUrlToZLink(url, title);
 });
 
@@ -386,6 +560,119 @@ chrome.commands.onCommand.addListener((command) => {
   void (async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await saveUrlToZLink(tab?.url, tab?.title);
+  })();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SYNC_ALARM_NAME) {
+    void syncFavoritesToBrowser();
+  }
+});
+
+chrome.bookmarks.onCreated.addListener((_id, node) => {
+  if (isApplyingBrowserSync || !node.url || !/^https?:\/\//i.test(node.url)) return;
+
+  void (async () => {
+    const prefs = await getSyncPrefs();
+    if (!prefs.syncBrowserToZLink) return;
+    const session = await getSession();
+    if (!session?.token) return;
+
+    try {
+      const existing = await fetchAllZLinkLinks();
+      if (existing.some((l) => l.url === node.url)) return;
+      const category = await getFolderPath(node.parentId);
+      await createLink({
+        url: node.url!,
+        title: node.title || undefined,
+        category,
+      });
+    } catch {
+      // ignora erro silencioso
+    }
+  })();
+});
+
+chrome.bookmarks.onChanged.addListener((id, changeInfo) => {
+  if (isApplyingBrowserSync) return;
+
+  void (async () => {
+    const prefs = await getSyncPrefs();
+    if (!prefs.syncBrowserToZLink) return;
+    const session = await getSession();
+    if (!session?.token) return;
+
+    try {
+      const [node] = await chrome.bookmarks.get(id);
+      if (!node?.url) return;
+      const existing = await fetchAllZLinkLinks();
+      const match = existing.find((l) => l.url === node.url);
+      if (!match) return;
+      await updateLink(match.id, {
+        url: changeInfo.url || node.url,
+        title: changeInfo.title ?? node.title,
+        description: match.description,
+        category: match.category,
+        tags: match.tags,
+        favorite: match.favorite,
+      });
+    } catch {
+      // ignora erro silencioso
+    }
+  })();
+});
+
+chrome.bookmarks.onMoved.addListener((id, moveInfo) => {
+  if (isApplyingBrowserSync) return;
+
+  void (async () => {
+    const prefs = await getSyncPrefs();
+    if (!prefs.syncBrowserToZLink) return;
+    const session = await getSession();
+    if (!session?.token) return;
+
+    try {
+      const [node] = await chrome.bookmarks.get(id);
+      if (!node?.url) return;
+      const existing = await fetchAllZLinkLinks();
+      const match = existing.find((l) => l.url === node.url);
+      if (!match) return;
+      const nextCategory = await getFolderPath(moveInfo.parentId);
+      await updateLink(match.id, {
+        url: match.url,
+        title: match.title,
+        description: match.description,
+        category: nextCategory,
+        tags: match.tags,
+        favorite: match.favorite,
+      });
+    } catch {
+      // ignora erro silencioso
+    }
+  })();
+});
+
+chrome.bookmarks.onRemoved.addListener((_id, removeInfo) => {
+  if (isApplyingBrowserSync) return;
+
+  void (async () => {
+    const prefs = await getSyncPrefs();
+    if (!prefs.syncBrowserToZLink) return;
+    const session = await getSession();
+    if (!session?.token) return;
+
+    const url = removeInfo.node?.url;
+    if (!url) return;
+
+    try {
+      const existing = await fetchAllZLinkLinks();
+      const match = existing.find((l) => l.url === url);
+      if (match) {
+        await deleteLink(match.id);
+      }
+    } catch {
+      // ignora erro silencioso
+    }
   })();
 });
 
@@ -421,6 +708,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === 'START_BOOKMARK_EXPORT') {
     void runBookmarkExport();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message?.type === 'TRIGGER_FAVORITE_SYNC') {
+    void (async () => {
+      await configureSyncAlarm();
+      await syncFavoritesToBrowser();
+    })();
     sendResponse({ ok: true });
     return false;
   }
