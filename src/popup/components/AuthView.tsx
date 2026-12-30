@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Globe, Loader2, Lock, Mail, User } from 'lucide-react';
-import { login, register } from '../../shared/api';
+import { getOAuth2Providers, login, register } from '../../shared/api';
 import {
   DEFAULT_API_URL,
   LOCAL_API_URL,
@@ -62,14 +62,33 @@ export function AuthView({ onSuccess }: AuthViewProps) {
     }
   }
 
+  async function handleGoogleLogin() {
+    setError(null);
+    try {
+      await setApiBaseUrl(apiUrl);
+      const providers = await getOAuth2Providers().catch(() => null);
+      if (providers && !providers.google) {
+        setError('Login com Google não configurado neste servidor.');
+        return;
+      }
+      if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'START_OAUTH2', provider: 'google' });
+      } else {
+        setError('Login social disponível apenas na extensão.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao iniciar login com Google.');
+    }
+  }
+
   return (
     <div className="zp-bg flex h-full flex-col justify-between p-5">
-      <div className="flex flex-col items-center pt-3 text-center">
-        <Logo size={44} />
-        <h1 className="zp-text-primary mt-3 text-lg font-bold tracking-tight">
+      <div className="flex flex-col items-center pt-2 text-center">
+        <Logo size={40} />
+        <h1 className="zp-text-primary mt-2.5 text-lg font-bold tracking-tight">
           {mode === 'login' ? 'Entrar no ZLink' : 'Criar conta ZLink'}
         </h1>
-        <p className="zp-text-muted mt-1 text-xs">
+        <p className="zp-text-muted mt-0.5 text-xs">
           Seus favoritos na nuvem em 1 clique.
         </p>
       </div>
@@ -146,6 +165,28 @@ export function AuthView({ onSuccess }: AuthViewProps) {
           className="zp-accent-text text-center text-xs font-medium hover:underline cursor-pointer"
         >
           {mode === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Fazer login'}
+        </button>
+
+        <div className="relative my-0.5 flex items-center justify-center">
+          <div className="zp-border w-full border-t" />
+          <span className="zp-bg zp-text-muted px-2.5 text-[10px] whitespace-nowrap">
+            ou continue com
+          </span>
+          <div className="zp-border w-full border-t" />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleGoogleLogin()}
+          className="zp-card zp-border zp-text-primary zp-hover flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer"
+        >
+          <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#EA4335"
+              d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"
+            />
+          </svg>
+          <span>Continuar com Google</span>
         </button>
       </form>
 

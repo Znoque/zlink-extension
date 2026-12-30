@@ -151,3 +151,26 @@ export async function previewLink(url: string): Promise<ExtractedMetadata> {
   const search = new URLSearchParams({ url });
   return request<ExtractedMetadata>(`/links/preview?${search.toString()}`);
 }
+
+export async function getOAuth2Providers(): Promise<Record<string, boolean>> {
+  return request<Record<string, boolean>>('/auth/oauth2/providers', { skipAuth: true });
+}
+
+export async function exchangeOAuth2Code(code: string): Promise<AuthResponse> {
+  const data = await request<AuthResponse>('/auth/oauth2/exchange', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ code }),
+  });
+  await setSession({
+    token: data.token,
+    user: {
+      uuid: data.uuid,
+      name: data.name,
+      email: data.email,
+      avatarUrl: data.avatarUrl,
+      role: data.role,
+    },
+  });
+  return data;
+}

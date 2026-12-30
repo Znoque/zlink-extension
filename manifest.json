@@ -6,6 +6,7 @@
   "description": "Salve, organize e acesse seus links e favoritos na nuvem em 1 clique.",
   "permissions": [
     "activeTab",
+    "tabs",
     "storage",
     "contextMenus",
     "bookmarks",
@@ -34,5 +35,21 @@
   "background": {
     "service_worker": "src/background/service-worker.ts",
     "type": "module"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Z",
+        "mac": "Alt+Z"
+      },
+      "description": "Abrir o popup do ZLink"
+    },
+    "save-current-tab": {
+      "suggested_key": {
+        "default": "Alt+Shift+Z",
+        "mac": "Alt+Shift+Z"
+      },
+      "description": "Salvar a aba atual no ZLink em 1 toque"
+    }
   }
 }

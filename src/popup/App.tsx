@@ -8,6 +8,7 @@ import {
   Folder,
   Globe,
   Home,
+  Keyboard,
   List,
   Loader2,
   LogOut,
@@ -96,6 +97,8 @@ export default function App() {
   const [nav, setNav] = useState<NavTab>('tab');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [editingLink, setEditingLink] = useState<Partial<LinkResponse> | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingCurrent, setSavingCurrent] = useState(false);
@@ -111,9 +114,25 @@ export default function App() {
   const loadLinks = useCallback(async () => {
     setLoadingLinks(true);
     try {
-      const res = await listLinks({ size: 200 });
-      setLinks(res.content);
-      await setCachedLinks(res.content);
+      const firstPage = await listLinks({ page: 0, size: 100 });
+      let allLinks = firstPage.content;
+      setLinks(allLinks);
+      await setCachedLinks(allLinks);
+
+      const totalPages = Math.min(firstPage.page?.totalPages ?? 1, 20);
+      if (totalPages > 1) {
+        const restPages = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            listLinks({ page: i + 1, size: 100 }),
+          ),
+        );
+        allLinks = [
+          ...firstPage.content,
+          ...restPages.flatMap((page) => page.content),
+        ];
+        setLinks(allLinks);
+        await setCachedLinks(allLinks);
+      }
     } catch (err) {
       if (err instanceof Error && err.message.includes('Sessão expirada')) {
         setSession(null);
@@ -159,6 +178,23 @@ export default function App() {
         void loadLinks();
       }
     })();
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      const listener = (
+        changes: Record<string, chrome.storage.StorageChange>,
+        area: string,
+      ) => {
+        if (area === 'local' && changes.zlink_session) {
+          const next = (changes.zlink_session.newValue as SessionData | undefined) ?? null;
+          setSession(next);
+          if (next) {
+            void loadLinks();
+          }
+        }
+      };
+      chrome.storage.onChanged.addListener(listener);
+      return () => chrome.storage.onChanged.removeListener(listener);
+    }
   }, [loadLinks]);
 
   async function updateAppearancePref(patch: Partial<AppearancePrefs>) {
@@ -318,6 +354,13 @@ export default function App() {
         const cat = l.category?.trim() || 'Sem pasta';
         if (cat !== selectedCategory) return false;
       }
+      if ((nav === 'all' || q) && onlyFavorites && !l.favorite) {
+        return false;
+      }
+      if ((nav === 'all' || q) && selectedTag) {
+        const hasTag = l.tags?.some((t) => t.toLowerCase() === selectedTag.toLowerCase());
+        if (!hasTag) return false;
+      }
       if (!q) return true;
       return (
         l.title?.toLowerCase().includes(q) ||
@@ -326,7 +369,7 @@ export default function App() {
         l.tags?.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [links, search, nav, selectedCategory]);
+  }, [links, search, nav, selectedCategory, onlyFavorites, selectedTag]);
 
   const favoriteLinks = useMemo(() => links.filter((l) => l.favorite), [links]);
 
@@ -385,13 +428,8 @@ export default function App() {
         <div className="zp-text-primary truncate text-xs font-medium">
           {link.title || getHostname(link.url)}
         </div>
-        <div className="zp-text-muted flex items-center gap-1.5 truncate text-[10px]">
-          <span className="truncate">{getHostname(link.url)}</span>
-          {link.category && (
-            <span className="zp-accent-soft zp-accent-text rounded px-1 py-0.2 font-medium">
-              {link.category}
-            </span>
-          )}
+        <div className="zp-text-muted truncate text-[10px]">
+          {getHostname(link.url)}
         </div>
       </button>
 
@@ -603,8 +641,8 @@ export default function App() {
         )}
 
         {(nav === 'all' || (nav === 'tab' && search.trim())) && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between px-1 pb-1">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between px-1">
               <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
                 {search.trim()
                   ? `Resultados (${filteredLinks.length})`
@@ -619,13 +657,67 @@ export default function App() {
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingLinks ? 'animate-spin' : ''}`} />
               </button>
             </div>
-            {filteredLinks.length === 0 ? (
-              <p className="zp-text-muted py-8 text-center text-xs">
-                Nenhum link encontrado.
-              </p>
-            ) : (
-              filteredLinks.map(renderLinkRow)
+
+            {/* Filtros rápidos: Favoritos e Tags */}
+            {(favoriteLinks.length > 0 || existingTags.length > 0) && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlyFavorites(false);
+                    setSelectedTag(null);
+                  }}
+                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                    !onlyFavorites && !selectedTag
+                      ? 'zp-accent-soft zp-accent-text border-indigo-500/60'
+                      : 'zp-card zp-border zp-text-muted'
+                  }`}
+                >
+                  Todos
+                </button>
+                {favoriteLinks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFavorites((v) => !v)}
+                    className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                      onlyFavorites
+                        ? 'border-amber-500/60 bg-amber-500/15 text-amber-400'
+                        : 'zp-card zp-border zp-text-muted'
+                    }`}
+                  >
+                    <Star className={`h-2.5 w-2.5 ${onlyFavorites ? 'fill-amber-400' : ''}`} />
+                    Favoritos
+                  </button>
+                )}
+                {existingTags.map((tag) => {
+                  const active = selectedTag === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setSelectedTag(active ? null : tag)}
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition cursor-pointer ${
+                        active
+                          ? 'zp-accent-soft zp-accent-text border-indigo-500/60'
+                          : 'zp-card zp-border zp-text-muted'
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
             )}
+
+            <div className="flex flex-col gap-1.5">
+              {filteredLinks.length === 0 ? (
+                <p className="zp-text-muted py-8 text-center text-xs">
+                  Nenhum link encontrado.
+                </p>
+              ) : (
+                filteredLinks.map(renderLinkRow)
+              )}
+            </div>
           </div>
         )}
 
@@ -757,6 +849,36 @@ export default function App() {
                       style={{ backgroundColor: opt.swatch }}
                     />
                   ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Atalhos de teclado */}
+            <section className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3">
+              <div className="flex items-center justify-between">
+                <span className="zp-text-primary flex items-center gap-1.5 text-xs font-semibold">
+                  <Keyboard className="h-3.5 w-3.5" /> Atalhos de teclado
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleOpen('chrome://extensions/shortcuts')}
+                  className="zp-accent-text text-[11px] font-medium hover:underline cursor-pointer"
+                >
+                  Personalizar
+                </button>
+              </div>
+              <div className="flex flex-col gap-1.5 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="zp-text-muted">Abrir popup do ZLink</span>
+                  <kbd className="zp-elevated zp-border zp-text-primary rounded border px-1.5 py-0.5 font-mono text-[10px]">
+                    Alt+Z
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="zp-text-muted">Salvar aba atual (1 toque)</span>
+                  <kbd className="zp-elevated zp-border zp-text-primary rounded border px-1.5 py-0.5 font-mono text-[10px]">
+                    Alt+Shift+Z
+                  </kbd>
                 </div>
               </div>
             </section>
