@@ -67,6 +67,9 @@ export async function clearSession(): Promise<void> {
 }
 
 export async function getApiBaseUrl(): Promise<string> {
+  if (!import.meta.env.DEV) {
+    return DEFAULT_API_URL;
+  }
   const url = await getItem<string>(KEYS.API_URL);
   if (!url || url.includes('api.znoque.com.br')) {
     return DEFAULT_API_URL;

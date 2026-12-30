@@ -1065,50 +1065,52 @@ export default function App() {
               </label>
             </section>
 
-            {/* Servidor / Web */}
+            {/* Versão Web / Servidor (seletor apenas em dev) */}
             <section className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3">
               <div className="flex items-center justify-between">
                 <span className="zp-text-primary flex items-center gap-1.5 text-xs font-semibold">
-                  <Globe className="h-3.5 w-3.5" /> Servidor da API
+                  <Globe className="h-3.5 w-3.5" /> ZLink Web
                 </span>
                 <button
                   type="button"
                   onClick={() => handleOpen('https://link.znoque.com.br')}
                   className="zp-accent-text flex items-center gap-1 text-[11px] hover:underline cursor-pointer"
                 >
-                  Abrir Web <ExternalLink className="h-3 w-3" />
+                  Abrir versão Web <ExternalLink className="h-3 w-3" />
                 </button>
               </div>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApiUrlState(DEFAULT_API_URL);
-                    void setApiBaseUrl(DEFAULT_API_URL);
-                  }}
-                  className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
-                    apiUrl === DEFAULT_API_URL
-                      ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
-                      : 'zp-elevated zp-text-muted'
-                  }`}
-                >
-                  Produção
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApiUrlState(LOCAL_API_URL);
-                    void setApiBaseUrl(LOCAL_API_URL);
-                  }}
-                  className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
-                    apiUrl === LOCAL_API_URL
-                      ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
-                      : 'zp-elevated zp-text-muted'
-                  }`}
-                >
-                  Localhost:8080
-                </button>
-              </div>
+              {import.meta.env.DEV && (
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApiUrlState(DEFAULT_API_URL);
+                      void setApiBaseUrl(DEFAULT_API_URL);
+                    }}
+                    className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                      apiUrl === DEFAULT_API_URL
+                        ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
+                        : 'zp-elevated zp-text-muted'
+                    }`}
+                  >
+                    Produção
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApiUrlState(LOCAL_API_URL);
+                      void setApiBaseUrl(LOCAL_API_URL);
+                    }}
+                    className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                      apiUrl === LOCAL_API_URL
+                        ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
+                        : 'zp-elevated zp-text-muted'
+                    }`}
+                  >
+                    Localhost:8080
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         )}

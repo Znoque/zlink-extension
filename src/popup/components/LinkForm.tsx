@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Loader2, Sparkles, Star, X } from 'lucide-react';
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ChevronDown, Loader2, Sparkles, Star, X } from 'lucide-react';
 import { createLink, previewLink, updateLink } from '../../shared/api';
 import type { LinkResponse } from '../../shared/types';
 import { Favicon } from './Favicon';
@@ -23,24 +23,58 @@ export function LinkForm({
   const [url, setUrl] = useState(initial?.url ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [category, setCategory] = useState(initial?.category ?? '');
-  const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(', '));
+  const [showCatDropdown, setShowCatDropdown] = useState(false);
+
+  const [selectedTags, setSelectedTags] = useState<string[]>(() =>
+    (initial?.tags ?? []).map((t) => t.trim()).filter(Boolean),
+  );
+  const [tagDraft, setTagDraft] = useState('');
+  const [showTagDropdown, setShowTagDropdown] = useState(false);
+
   const [description, setDescription] = useState(initial?.description ?? '');
   const [favorite, setFavorite] = useState(Boolean(initial?.favorite));
   const [loading, setLoading] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedTags = tagsInput
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean);
+  const filteredCategories = useMemo(() => {
+    const q = category.trim().toLowerCase();
+    return existingCategories.filter(
+      (c) => !q || c.toLowerCase().includes(q),
+    );
+  }, [existingCategories, category]);
 
-  function toggleTag(tag: string) {
-    const exists = selectedTags.some((t) => t.toLowerCase() === tag.toLowerCase());
-    const next = exists
-      ? selectedTags.filter((t) => t.toLowerCase() !== tag.toLowerCase())
-      : [...selectedTags, tag];
-    setTagsInput(next.join(', '));
+  const suggestedTags = useMemo(() => {
+    const q = tagDraft.trim().toLowerCase();
+    return existingTags.filter(
+      (t) =>
+        !selectedTags.some((s) => s.toLowerCase() === t.toLowerCase()) &&
+        (!q || t.toLowerCase().includes(q)),
+    );
+  }, [existingTags, selectedTags, tagDraft]);
+
+  function addTag(raw: string) {
+    const clean = raw.replace(/^#/, '').trim();
+    if (!clean) return;
+    if (!selectedTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setSelectedTags((prev) => [...prev, clean]);
+    }
+    setTagDraft('');
+  }
+
+  function removeTag(tag: string) {
+    setSelectedTags((prev) => prev.filter((t) => t !== tag));
+  }
+
+  function handleTagKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (tagDraft.trim()) {
+        addTag(tagDraft);
+      }
+    } else if (e.key === 'Backspace' && !tagDraft && selectedTags.length > 0) {
+      setSelectedTags((prev) => prev.slice(0, -1));
+    }
   }
 
   async function handleFetchMeta() {
@@ -63,13 +97,18 @@ export function LinkForm({
     setError(null);
     setLoading(true);
 
+    const pendingTag = tagDraft.replace(/^#/, '').trim();
+    const finalTags = pendingTag && !selectedTags.some((t) => t.toLowerCase() === pendingTag.toLowerCase())
+      ? [...selectedTags, pendingTag]
+      : selectedTags;
+
     try {
       const payload = {
         url: url.trim(),
         title: title.trim() || undefined,
         category: category.trim() || undefined,
         description: description.trim() || undefined,
-        tags: selectedTags,
+        tags: finalTags,
         favorite,
       };
 
@@ -119,8 +158,8 @@ export function LinkForm({
         </div>
       </div>
 
-      {/* Corpo rolável com blocos organizados */}
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+      {/* Corpo rolável compacto */}
+      <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3.5">
         <div className="zp-card zp-border flex flex-col gap-2.5 rounded-xl border p-3">
           <label className="flex flex-col gap-1">
             <div className="flex items-center justify-between">
@@ -145,7 +184,7 @@ export function LinkForm({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://..."
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-2 text-xs outline-none focus:border-indigo-500"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
             />
           </label>
 
@@ -156,89 +195,136 @@ export function LinkForm({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Título da página"
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-2 text-xs outline-none focus:border-indigo-500"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
             />
           </label>
         </div>
 
-        {/* Categoria e Tags com chips clicáveis */}
-        <div className="zp-card zp-border flex flex-col gap-3 rounded-xl border p-3">
-          <div className="flex flex-col gap-1.5">
+        {/* Categoria (combobox compacto) e Tags (chips selecionados + autocomplete) */}
+        <div className="zp-card zp-border flex flex-col gap-2.5 rounded-xl border p-3">
+          <div className="relative flex flex-col gap-1">
             <span className="zp-text-muted text-[11px] font-medium">Categoria / Pasta</span>
-            <input
-              type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Digite ou selecione abaixo..."
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-2 text-xs outline-none focus:border-indigo-500"
-            />
-            {existingCategories.length > 0 && (
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {existingCategories.map((cat) => {
-                  const active = category.trim().toLowerCase() === cat.toLowerCase();
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(active ? '' : cat)}
-                      className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
-                        active
-                          ? 'zp-accent-soft zp-accent-text border-indigo-500/60'
-                          : 'zp-elevated zp-border zp-text-muted hover:opacity-90'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
+            <div className="zp-elevated zp-border flex items-center rounded-lg border focus-within:border-indigo-500">
+              <input
+                type="text"
+                value={category}
+                onFocus={() => setShowCatDropdown(true)}
+                onBlur={() => setTimeout(() => setShowCatDropdown(false), 150)}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setShowCatDropdown(true);
+                }}
+                placeholder="Ex: Trabalho ou Pasta/Subpasta"
+                className="zp-text-primary w-full bg-transparent px-3 py-1.5 text-xs outline-none"
+              />
+              {category && (
+                <button
+                  type="button"
+                  onClick={() => setCategory('')}
+                  className="zp-text-muted px-1.5 hover:opacity-80 cursor-pointer"
+                  title="Limpar"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {existingCategories.length > 0 && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setShowCatDropdown((v) => !v);
+                  }}
+                  className="zp-text-muted px-2 py-1.5 hover:opacity-80 cursor-pointer"
+                  title="Selecionar pasta existente"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {showCatDropdown && filteredCategories.length > 0 && (
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1 max-h-36 overflow-y-auto rounded-lg border p-1 shadow-xl">
+                {filteredCategories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setCategory(cat);
+                      setShowCatDropdown(false);
+                    }}
+                    className="zp-text-primary zp-hover flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs cursor-pointer"
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <span className="zp-text-muted text-[11px] font-medium">Tags (separadas por vírgula)</span>
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="Ex: dev, docs, trabalho"
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-2 text-xs outline-none focus:border-indigo-500"
-            />
-            {existingTags.length > 0 && (
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {existingTags.map((tag) => {
-                  const active = selectedTags.some(
-                    (t) => t.toLowerCase() === tag.toLowerCase(),
-                  );
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
-                        active
-                          ? 'zp-accent-soft zp-accent-text border-indigo-500/60'
-                          : 'zp-elevated zp-border zp-text-muted hover:opacity-90'
-                      }`}
-                    >
-                      #{tag}
-                    </button>
-                  );
-                })}
+          <div className="relative flex flex-col gap-1">
+            <span className="zp-text-muted text-[11px] font-medium">Tags</span>
+            <div className="zp-elevated zp-border flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1.5 focus-within:border-indigo-500">
+              {selectedTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="zp-accent-soft zp-accent-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                >
+                  #{tag}
+                  <button
+                    type="button"
+                    onClick={() => removeTag(tag)}
+                    className="hover:opacity-75 cursor-pointer"
+                    title="Remover tag"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+              <input
+                type="text"
+                value={tagDraft}
+                onFocus={() => setShowTagDropdown(true)}
+                onBlur={() => setTimeout(() => setShowTagDropdown(false), 150)}
+                onChange={(e) => {
+                  setTagDraft(e.target.value);
+                  setShowTagDropdown(true);
+                }}
+                onKeyDown={handleTagKeyDown}
+                placeholder={selectedTags.length === 0 ? 'Digite e pressione Enter...' : 'Adicionar...'}
+                className="zp-text-primary min-w-[90px] flex-1 bg-transparent px-1 py-0.5 text-xs outline-none"
+              />
+            </div>
+
+            {showTagDropdown && suggestedTags.length > 0 && (
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1 max-h-32 overflow-y-auto rounded-lg border p-1 shadow-xl">
+                {suggestedTags.slice(0, 25).map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addTag(tag);
+                    }}
+                    className="zp-text-primary zp-hover flex w-full items-center rounded px-2.5 py-1 text-left text-xs cursor-pointer"
+                  >
+                    #{tag}
+                  </button>
+                ))}
               </div>
             )}
           </div>
         </div>
 
         <div className="zp-card zp-border flex flex-1 flex-col rounded-xl border p-3">
-          <label className="flex flex-1 flex-col gap-1.5">
+          <label className="flex flex-1 flex-col gap-1">
             <span className="zp-text-muted text-[11px] font-medium">Descrição / Notas</span>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Adicione anotações sobre este link..."
-              className="zp-elevated zp-border zp-text-primary min-h-[72px] flex-1 resize-none rounded-lg border px-3 py-2 text-xs leading-relaxed outline-none focus:border-indigo-500"
+              className="zp-elevated zp-border zp-text-primary min-h-[68px] flex-1 resize-none rounded-lg border px-3 py-1.5 text-xs leading-relaxed outline-none focus:border-indigo-500"
             />
           </label>
         </div>

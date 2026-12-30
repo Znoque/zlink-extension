@@ -37,26 +37,14 @@ export function AuthView({ onSuccess }: AuthViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [providers, setProviders] = useState<Record<'google' | 'facebook' | 'apple', boolean>>({
-    google: true,
-    facebook: false,
-    apple: false,
-  });
 
   useEffect(() => {
-    void (async () => {
-      const url = await getApiBaseUrl();
-      setApiUrlState(url);
-      const map = await getOAuth2Providers().catch(() => null);
-      if (map) setProviders(map);
-    })();
+    void getApiBaseUrl().then(setApiUrlState);
   }, []);
 
   async function handleServerChange(url: string) {
     setApiUrlState(url);
     await setApiBaseUrl(url);
-    const map = await getOAuth2Providers().catch(() => null);
-    if (map) setProviders(map);
   }
 
   function finishAuth(res: AuthResponse) {
@@ -324,41 +312,19 @@ export function AuthView({ onSuccess }: AuthViewProps) {
               <div className="zp-border w-full border-t" />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleSocialLogin('google', 'Google')}
-                className="zp-card zp-border zp-text-primary zp-hover flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer"
-              >
-                <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#EA4335"
-                    d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"
-                  />
-                </svg>
-                <span>Continuar com Google</span>
-              </button>
-
-              {providers.facebook && (
-                <button
-                  type="button"
-                  onClick={() => void handleSocialLogin('facebook', 'Facebook')}
-                  className="zp-card zp-border zp-text-primary zp-hover flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer"
-                >
-                  <span>Continuar com Facebook</span>
-                </button>
-              )}
-
-              {providers.apple && (
-                <button
-                  type="button"
-                  onClick={() => void handleSocialLogin('apple', 'Apple')}
-                  className="zp-card zp-border zp-text-primary zp-hover flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer"
-                >
-                  <span>Continuar com Apple</span>
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleSocialLogin('google', 'Google')}
+              className="zp-card zp-border zp-text-primary zp-hover flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer"
+            >
+              <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"
+                />
+              </svg>
+              <span>Continuar com Google</span>
+            </button>
           </form>
         )}
 
@@ -522,55 +488,61 @@ export function AuthView({ onSuccess }: AuthViewProps) {
         )}
       </div>
 
-      <div className="zp-border border-t pt-2.5">
-        <button
-          type="button"
-          onClick={() => setShowServer((v) => !v)}
-          className="zp-text-muted flex w-full items-center justify-between text-[11px] hover:underline cursor-pointer"
-        >
-          <span className="flex items-center gap-1.5">
-            <Globe className="h-3.5 w-3.5" />
-            Servidor: {apiUrl.includes('localhost') ? 'Local (dev)' : 'Produção'}
-          </span>
-          <span>{showServer ? 'Ocultar' : 'Alterar'}</span>
-        </button>
+      {import.meta.env.DEV ? (
+        <div className="zp-border border-t pt-2.5">
+          <button
+            type="button"
+            onClick={() => setShowServer((v) => !v)}
+            className="zp-text-muted flex w-full items-center justify-between text-[11px] hover:underline cursor-pointer"
+          >
+            <span className="flex items-center gap-1.5">
+              <Globe className="h-3.5 w-3.5" />
+              Servidor: {apiUrl.includes('localhost') ? 'Local (dev)' : 'Produção'}
+            </span>
+            <span>{showServer ? 'Ocultar' : 'Alterar'}</span>
+          </button>
 
-        {showServer && (
-          <div className="mt-2 flex flex-col gap-1.5">
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleServerChange(DEFAULT_API_URL)}
-                className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
-                  apiUrl === DEFAULT_API_URL
-                    ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
-                    : 'zp-card zp-text-muted'
-                }`}
-              >
-                Produção
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleServerChange(LOCAL_API_URL)}
-                className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
-                  apiUrl === LOCAL_API_URL
-                    ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
-                    : 'zp-card zp-text-muted'
-                }`}
-              >
-                Localhost:8080
-              </button>
+          {showServer && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleServerChange(DEFAULT_API_URL)}
+                  className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                    apiUrl === DEFAULT_API_URL
+                      ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
+                      : 'zp-card zp-text-muted'
+                  }`}
+                >
+                  Produção
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleServerChange(LOCAL_API_URL)}
+                  className={`flex-1 rounded border px-2 py-1 text-[11px] cursor-pointer ${
+                    apiUrl === LOCAL_API_URL
+                      ? 'zp-accent-soft zp-accent-text border-indigo-500/50 font-medium'
+                      : 'zp-card zp-text-muted'
+                  }`}
+                >
+                  Localhost:8080
+                </button>
+              </div>
+              <input
+                type="url"
+                value={apiUrl}
+                onChange={(e) => setApiUrlState(e.target.value)}
+                onBlur={() => void setApiBaseUrl(apiUrl)}
+                className="zp-card zp-text-primary rounded border px-2 py-1 text-[11px] outline-none"
+              />
             </div>
-            <input
-              type="url"
-              value={apiUrl}
-              onChange={(e) => setApiUrlState(e.target.value)}
-              onBlur={() => void setApiBaseUrl(apiUrl)}
-              className="zp-card zp-text-primary rounded border px-2 py-1 text-[11px] outline-none"
-            />
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      ) : (
+        <div className="pt-1 text-center">
+          <span className="zp-text-muted text-[10px]">ZLink • link.znoque.com.br</span>
+        </div>
+      )}
     </div>
   );
 }
