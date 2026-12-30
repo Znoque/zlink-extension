@@ -815,17 +815,37 @@ export default function App() {
         {nav === 'settings' && (
           <div className="flex flex-col gap-3">
             {/* Conta */}
-            <section className="zp-card zp-border flex items-center justify-between rounded-xl border p-3">
-              <div className="min-w-0">
-                <p className="zp-text-primary truncate text-xs font-semibold">
-                  {session.user.name}
-                </p>
-                <p className="zp-text-muted truncate text-[11px]">{session.user.email}</p>
+            <section className="zp-card zp-border flex items-center justify-between gap-2.5 rounded-xl border p-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {session.user.avatarUrl ? (
+                  <img
+                    src={session.user.avatarUrl}
+                    alt={session.user.name}
+                    className="zp-border h-9 w-9 shrink-0 rounded-full border object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <span className="zp-accent-soft zp-accent-text flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold uppercase">
+                    {session.user.name
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0])
+                      .join('') || 'Z'}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="zp-text-primary truncate text-xs font-semibold">
+                    {session.user.name}
+                  </p>
+                  <p className="zp-text-muted truncate text-[11px]">{session.user.email}</p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1.5 text-[11px] font-medium text-red-400 hover:bg-red-500/10 cursor-pointer"
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1.5 text-[11px] font-medium text-red-400 hover:bg-red-500/10 cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sair
