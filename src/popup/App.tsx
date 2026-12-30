@@ -25,7 +25,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { createLink, deleteLink, listLinks, updateLink } from '../shared/api';
+import { createLink, deleteLink, listLinks, moveCategory, updateLink } from '../shared/api';
 import {
   DEFAULT_API_URL,
   DEFAULT_SYNC_PREFS,
@@ -305,6 +305,7 @@ export default function App() {
         category: link.category,
         tags: link.tags,
         favorite: !link.favorite,
+        faviconUrl: link.faviconUrl,
       });
       const next = links.map((l) => (l.id === link.id ? updatedItem : l));
       setLinks(next);
@@ -350,6 +351,7 @@ export default function App() {
         category: targetCategory,
         tags: target.tags,
         favorite: target.favorite,
+        faviconUrl: target.faviconUrl,
       });
       const next = links.map((l) => (l.id === target.id ? updated : l));
       setLinks(next);
@@ -360,6 +362,24 @@ export default function App() {
       );
     } catch {
       showToast('Não foi possível mover o link.');
+    }
+  }
+
+  async function handleMoveCategory(
+    sourceCategory: string,
+    targetParentCategory?: string,
+  ) {
+    try {
+      await moveCategory(sourceCategory, targetParentCategory);
+      await loadLinks();
+      triggerFavoriteSyncIfNeeded();
+      showToast(
+        targetParentCategory
+          ? `Pasta movida para "${targetParentCategory}"`
+          : 'Pasta movida para a raiz',
+      );
+    } catch {
+      showToast('Não foi possível mover a pasta.');
     }
   }
 
@@ -915,6 +935,7 @@ export default function App() {
             onToggleFolder={handleToggleFolder}
             renderLinkRow={(l) => renderLinkRow(l, { compact: true })}
             onMoveLink={handleMoveLinkToCategory}
+            onMoveCategory={handleMoveCategory}
           />
         )}
 

@@ -22,6 +22,7 @@ export function LinkForm({
   const isEditing = Boolean(initial?.id);
   const [url, setUrl] = useState(initial?.url ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
+  const [faviconUrl, setFaviconUrl] = useState(initial?.faviconUrl ?? '');
   const [category, setCategory] = useState(initial?.category ?? '');
   const [showCatDropdown, setShowCatDropdown] = useState(false);
 
@@ -85,6 +86,7 @@ export function LinkForm({
       const meta = await previewLink(url.trim());
       if (meta.title) setTitle(meta.title);
       if (meta.description) setDescription(meta.description);
+      if (meta.faviconUrl && !faviconUrl.trim()) setFaviconUrl(meta.faviconUrl);
     } catch {
       // ignora erro de preview opcional
     } finally {
@@ -110,6 +112,7 @@ export function LinkForm({
         description: description.trim() || undefined,
         tags: finalTags,
         favorite,
+        faviconUrl: faviconUrl.trim() || undefined,
       };
 
       const saved =
@@ -130,7 +133,9 @@ export function LinkForm({
       {/* Cabeçalho fixo */}
       <div className="zp-card zp-border flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">
-          {url.trim() && <Favicon src={initial?.faviconUrl} url={url.trim()} size={20} />}
+          {url.trim() && (
+            <Favicon src={faviconUrl.trim() || initial?.faviconUrl} url={url.trim()} size={20} />
+          )}
           <h2 className="zp-text-primary text-sm font-semibold">
             {isEditing ? 'Editar link' : 'Salvar link no ZLink'}
           </h2>
@@ -195,6 +200,19 @@ export function LinkForm({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Título da página"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="zp-text-muted text-[11px] font-medium">
+              Favicon personalizado (URL opcional)
+            </span>
+            <input
+              type="url"
+              value={faviconUrl}
+              onChange={(e) => setFaviconUrl(e.target.value)}
+              placeholder="https://.../icone.png"
               className="zp-elevated zp-border zp-text-primary rounded-lg border px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
             />
           </label>

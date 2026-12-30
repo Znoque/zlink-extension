@@ -615,6 +615,7 @@ chrome.bookmarks.onChanged.addListener((id, changeInfo) => {
         category: match.category,
         tags: match.tags,
         favorite: match.favorite,
+        faviconUrl: match.faviconUrl,
       });
     } catch {
       // ignora erro silencioso
@@ -645,6 +646,7 @@ chrome.bookmarks.onMoved.addListener((id, moveInfo) => {
         category: nextCategory,
         tags: match.tags,
         favorite: match.favorite,
+        faviconUrl: match.faviconUrl,
       });
     } catch {
       // ignora erro silencioso

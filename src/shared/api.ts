@@ -192,6 +192,19 @@ export async function deleteLink(id: string): Promise<void> {
   });
 }
 
+export async function moveCategory(
+  sourceCategory: string,
+  targetParentCategory?: string,
+): Promise<{ updated: number }> {
+  return request<{ updated: number }>('/links/categories/move', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      sourceCategory,
+      targetParentCategory: targetParentCategory || null,
+    }),
+  });
+}
+
 export async function previewLink(url: string): Promise<ExtractedMetadata> {
   const search = new URLSearchParams({ url });
   return request<ExtractedMetadata>(`/links/preview?${search.toString()}`);

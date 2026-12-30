@@ -20,8 +20,9 @@ interface FolderTreeProps {
   links: LinkResponse[];
   expandedFolders: string[];
   onToggleFolder: (path: string) => void;
-  renderLinkRow: (link: LinkResponse, options?: { draggable?: boolean }) => React.ReactNode;
+  renderLinkRow: (link: LinkResponse, options?: { compact?: boolean }) => React.ReactNode;
   onMoveLink: (linkId: string, targetCategory: string | undefined) => Promise<void>;
+  onMoveCategory: (sourceCategory: string, targetParentCategory?: string) => Promise<void>;
 }
 
 function buildTree(links: LinkResponse[]): {
@@ -67,7 +68,6 @@ function buildTree(links: LinkResponse[]): {
       for (const ch of node.children) {
         childMap.set(ch.name.toLowerCase(), ch);
       }
-      // Mantém referência sincronizada
       (node as TreeNode & { _childMap?: Map<string, TreeNode> })._childMap ??= childMap;
       currentMap = (node as TreeNode & { _childMap: Map<string, TreeNode> })._childMap;
     }
@@ -97,10 +97,12 @@ export function FolderTree({
   onToggleFolder,
   renderLinkRow,
   onMoveLink,
+  onMoveCategory,
 }: FolderTreeProps) {
   const { roots, uncategorized } = useMemo(() => buildTree(links), [links]);
   const expanded = useMemo(() => new Set(expandedFolders), [expandedFolders]);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
+  const [draggingFolder, setDraggingFolder] = useState<string | null>(null);
 
   function toggle(path: string) {
     onToggleFolder(path);
@@ -114,12 +116,26 @@ export function FolderTree({
     }
   }
 
-  function handleDrop(e: DragEvent, targetCategory: string | undefined) {
+  function handleDropOnFolder(e: DragEvent, targetCategory: string | undefined) {
     e.preventDefault();
     setDragOverPath(null);
+
     const linkId = e.dataTransfer.getData('text/zlink-id');
-    if (!linkId) return;
-    void onMoveLink(linkId, targetCategory);
+    if (linkId) {
+      void onMoveLink(linkId, targetCategory);
+      return;
+    }
+
+    const sourceCategory = e.dataTransfer.getData('text/zlink-folder');
+    if (sourceCategory && targetCategory !== undefined) {
+      if (
+        targetCategory === sourceCategory ||
+        targetCategory.startsWith(`${sourceCategory}/`)
+      ) {
+        return;
+      }
+      void onMoveCategory(sourceCategory, targetCategory);
+    }
   }
 
   function renderNode(node: TreeNode, depth = 0) {
@@ -130,10 +146,21 @@ export function FolderTree({
       <div key={node.fullPath} className="flex flex-col gap-1">
         <button
           type="button"
+          draggable
+          onDragStart={(e) => {
+            e.stopPropagation();
+            e.dataTransfer.setData('text/zlink-folder', node.fullPath);
+            e.dataTransfer.effectAllowed = 'move';
+            setDraggingFolder(node.fullPath);
+          }}
+          onDragEnd={() => {
+            setDraggingFolder(null);
+            setDragOverPath(null);
+          }}
           onClick={() => toggle(node.fullPath)}
           onDragOver={(e) => handleDragOver(e, node.fullPath)}
           onDragLeave={() => setDragOverPath((p) => (p === node.fullPath ? null : p))}
-          onDrop={(e) => handleDrop(e, node.fullPath)}
+          onDrop={(e) => handleDropOnFolder(e, node.fullPath)}
           style={{ paddingLeft: `${8 + depth * 14}px` }}
           className={`zp-card zp-border zp-hover flex items-center justify-between rounded-lg border py-2 pr-3 text-left transition cursor-pointer ${
             isOver ? 'border-indigo-500 ring-2 ring-indigo-500/40' : ''
@@ -156,15 +183,14 @@ export function FolderTree({
         </button>
 
         {isOpen && (
-          <div
-            className="zp-border ml-3 flex flex-col gap-1 border-l pl-2"
-          >
+          <div className="zp-border ml-3 flex flex-col gap-1 border-l pl-2">
             {node.children.map((child) => renderNode(child, depth + 1))}
             {node.links.map((link) => (
               <div
                 key={link.id}
                 draggable
                 onDragStart={(e) => {
+                  e.stopPropagation();
                   e.dataTransfer.setData('text/zlink-id', link.id);
                   e.dataTransfer.effectAllowed = 'move';
                 }}
@@ -181,8 +207,10 @@ export function FolderTree({
   }
 
   const uncatKey = '__uncategorized__';
+  const rootDropKey = '__root_drop__';
   const isUncatOpen = expanded.has(uncatKey);
   const isUncatOver = dragOverPath === uncatKey;
+  const isRootOver = dragOverPath === rootDropKey;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -190,8 +218,31 @@ export function FolderTree({
         <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
           Árvore de Pastas ({roots.length})
         </span>
-        <span className="zp-text-muted text-[10px]">Arraste links para mover</span>
+        <span className="zp-text-muted text-[10px]">Arraste links ou pastas</span>
       </div>
+
+      {draggingFolder && draggingFolder.includes('/') && (
+        <div
+          onDragOver={(e) => handleDragOver(e, rootDropKey)}
+          onDragLeave={() => setDragOverPath((p) => (p === rootDropKey ? null : p))}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOverPath(null);
+            const sourceCategory = e.dataTransfer.getData('text/zlink-folder');
+            setDraggingFolder(null);
+            if (sourceCategory) {
+              void onMoveCategory(sourceCategory, undefined);
+            }
+          }}
+          className={`rounded-lg border border-dashed px-3 py-2 text-center text-[11px] font-medium transition ${
+            isRootOver
+              ? 'zp-accent-soft zp-accent-text border-indigo-500'
+              : 'zp-border zp-text-muted'
+          }`}
+        >
+          Solte aqui para mover pasta para a raiz
+        </div>
+      )}
 
       {roots.map((root) => renderNode(root, 0))}
 
@@ -202,7 +253,7 @@ export function FolderTree({
             onClick={() => toggle(uncatKey)}
             onDragOver={(e) => handleDragOver(e, uncatKey)}
             onDragLeave={() => setDragOverPath((p) => (p === uncatKey ? null : p))}
-            onDrop={(e) => handleDrop(e, undefined)}
+            onDrop={(e) => handleDropOnFolder(e, undefined)}
             className={`zp-card zp-border zp-hover flex items-center justify-between rounded-lg border px-2 py-2 pr-3 text-left transition cursor-pointer ${
               isUncatOver ? 'border-indigo-500 ring-2 ring-indigo-500/40' : ''
             }`}
@@ -226,6 +277,7 @@ export function FolderTree({
                   key={link.id}
                   draggable
                   onDragStart={(e) => {
+                    e.stopPropagation();
                     e.dataTransfer.setData('text/zlink-id', link.id);
                     e.dataTransfer.effectAllowed = 'move';
                   }}

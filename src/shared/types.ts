@@ -16,6 +16,7 @@ export interface LinkRequest {
   category?: string;
   tags?: string[];
   favorite?: boolean;
+  faviconUrl?: string;
 }
 
 export interface LinkResponse {
