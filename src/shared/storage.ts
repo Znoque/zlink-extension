@@ -1,10 +1,16 @@
-import type { AppearancePrefs, LinkResponse, SessionData } from './types';
+import type {
+  AppearancePrefs,
+  BookmarkJobStatus,
+  LinkResponse,
+  SessionData,
+} from './types';
 
 const KEYS = {
   SESSION: 'zlink_session',
   API_URL: 'zlink_api_url',
   APPEARANCE: 'zlink_appearance',
   CACHED_LINKS: 'zlink_cached_links',
+  BOOKMARK_JOB: 'zlink_bookmark_job',
 } as const;
 
 export const DEFAULT_API_URL = 'https://link.znoque.com.br/api/v1';
@@ -85,4 +91,16 @@ export async function getCachedLinks(): Promise<LinkResponse[]> {
 
 export async function setCachedLinks(links: LinkResponse[]): Promise<void> {
   await setItem(KEYS.CACHED_LINKS, links);
+}
+
+export async function getBookmarkJob(): Promise<BookmarkJobStatus | null> {
+  return getItem<BookmarkJobStatus>(KEYS.BOOKMARK_JOB);
+}
+
+export async function setBookmarkJob(job: BookmarkJobStatus | null): Promise<void> {
+  if (!job) {
+    await removeItem(KEYS.BOOKMARK_JOB);
+    return;
+  }
+  await setItem(KEYS.BOOKMARK_JOB, job);
 }

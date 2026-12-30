@@ -78,3 +78,12 @@ export interface SessionData {
   token: string;
   user: Omit<AuthResponse, 'token'>;
 }
+
+export interface BookmarkJobStatus {
+  type: 'import' | 'export';
+  status: 'running' | 'done' | 'error';
+  current: number;
+  total: number;
+  message: string;
+  updatedAt: number;
+}

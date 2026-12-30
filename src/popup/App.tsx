@@ -21,6 +21,7 @@ import {
   Star,
   Sun,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { createLink, deleteLink, listLinks, updateLink } from '../shared/api';
 import {
@@ -29,10 +30,12 @@ import {
   clearSession,
   getApiBaseUrl,
   getAppearance,
+  getBookmarkJob,
   getCachedLinks,
   getSession,
   setApiBaseUrl,
   setAppearance,
+  setBookmarkJob,
   setCachedLinks,
 } from '../shared/storage';
 import {
@@ -40,7 +43,12 @@ import {
   SURFACE_OPTIONS,
   applyAppearance,
 } from '../shared/theme';
-import type { AppearancePrefs, LinkResponse, SessionData } from '../shared/types';
+import type {
+  AppearancePrefs,
+  BookmarkJobStatus,
+  LinkResponse,
+  SessionData,
+} from '../shared/types';
 import { AuthView } from './components/AuthView';
 import { Favicon } from './components/Favicon';
 import { LinkForm } from './components/LinkForm';
@@ -60,27 +68,6 @@ function getHostname(url: string): string {
   } catch {
     return url;
   }
-}
-
-function flattenBookmarks(
-  nodes: chrome.bookmarks.BookmarkTreeNode[],
-  folderName = '',
-): Array<{ title: string; url: string; category?: string }> {
-  const result: Array<{ title: string; url: string; category?: string }> = [];
-  for (const node of nodes) {
-    if (node.url && /^https?:\/\//i.test(node.url)) {
-      result.push({
-        title: node.title || node.url,
-        url: node.url,
-        category: folderName || undefined,
-      });
-    }
-    if (node.children) {
-      const nextFolder = node.title && node.id !== '0' ? node.title : folderName;
-      result.push(...flattenBookmarks(node.children, nextFolder));
-    }
-  }
-  return result;
 }
 
 export default function App() {
@@ -104,7 +91,7 @@ export default function App() {
   const [savingCurrent, setSavingCurrent] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [apiUrl, setApiUrlState] = useState(DEFAULT_API_URL);
-  const [importProgress, setImportProgress] = useState<string | null>(null);
+  const [bookmarkJob, setBookmarkJobState] = useState<BookmarkJobStatus | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -144,11 +131,12 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      const [prefs, savedSession, cached, url] = await Promise.all([
+      const [prefs, savedSession, cached, url, job] = await Promise.all([
         getAppearance(),
         getSession(),
         getCachedLinks(),
         getApiBaseUrl(),
+        getBookmarkJob(),
       ]);
 
       setAppearanceState(prefs);
@@ -156,6 +144,11 @@ export default function App() {
       setApiUrlState(url);
       setLinks(cached);
       setSession(savedSession);
+      if (job?.status === 'running' && Date.now() - job.updatedAt < 120_000) {
+        setBookmarkJobState(job);
+      } else if (job?.status === 'running') {
+        void setBookmarkJob(null);
+      }
 
       if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
         try {
@@ -189,6 +182,18 @@ export default function App() {
           setSession(next);
           if (next) {
             void loadLinks();
+          }
+        }
+        if (area === 'local' && changes.zlink_bookmark_job) {
+          const job = (changes.zlink_bookmark_job.newValue as BookmarkJobStatus | undefined) ?? null;
+          setBookmarkJobState(job);
+          if (job?.status === 'done') {
+            showToast(job.message);
+            if (job.type === 'import') {
+              void loadLinks();
+            }
+          } else if (job?.status === 'error') {
+            showToast(job.message);
           }
         }
       };
@@ -267,48 +272,14 @@ export default function App() {
     }
   }
 
-  async function handleImportBookmarks() {
-    if (typeof chrome === 'undefined' || !chrome.bookmarks?.getTree) {
+  function handleStartBookmarkJob(type: 'import' | 'export') {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
       showToast('API de favoritos disponível apenas na extensão.');
       return;
     }
-
-    setImportProgress('Lendo favoritos do navegador...');
-    try {
-      const tree = await chrome.bookmarks.getTree();
-      const all = flattenBookmarks(tree);
-      const existingUrls = new Set(links.map((l) => l.url));
-      const toImport = all.filter((b) => !existingUrls.has(b.url));
-
-      if (toImport.length === 0) {
-        setImportProgress(null);
-        showToast('Todos os favoritos já estão no ZLink!');
-        return;
-      }
-
-      let imported = 0;
-      for (let i = 0; i < toImport.length; i++) {
-        const item = toImport[i];
-        setImportProgress(`Importando ${i + 1} de ${toImport.length}...`);
-        try {
-          await createLink({
-            url: item.url,
-            title: item.title,
-            category: item.category,
-          });
-          imported++;
-        } catch {
-          // ignora URLs duplicadas ou inválidas
-        }
-      }
-
-      setImportProgress(null);
-      await loadLinks();
-      showToast(`${imported} favorito(s) importado(s)!`);
-    } catch {
-      setImportProgress(null);
-      showToast('Erro ao ler favoritos do navegador.');
-    }
+    chrome.runtime.sendMessage({
+      type: type === 'import' ? 'START_BOOKMARK_IMPORT' : 'START_BOOKMARK_EXPORT',
+    });
   }
 
   async function handleLogout() {
@@ -883,32 +854,40 @@ export default function App() {
               </div>
             </section>
 
-            {/* Importar favoritos */}
+            {/* Favoritos do Navegador (Importar / Exportar em segundo plano) */}
             <section className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3">
               <span className="zp-text-primary text-xs font-semibold">
                 Favoritos do Navegador
               </span>
               <p className="zp-text-muted text-[11px]">
-                Importa seus favoritos salvos na barra e pastas deste navegador para o ZLink.
+                Importa para o ZLink ou exporta seus links para a pasta <strong>ZLink</strong> do navegador (continua rodando mesmo se fechar o popup).
               </p>
-              <button
-                type="button"
-                disabled={Boolean(importProgress)}
-                onClick={() => void handleImportBookmarks()}
-                className="zp-accent-bg flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
-              >
-                {importProgress ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {importProgress}
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-3.5 w-3.5" />
-                    Importar favoritos agora
-                  </>
-                )}
-              </button>
+
+              {bookmarkJob?.status === 'running' ? (
+                <div className="zp-elevated zp-border flex items-center gap-2 rounded-lg border px-3 py-2 text-xs">
+                  <Loader2 className="zp-accent-text h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <span className="zp-text-primary truncate">{bookmarkJob.message}</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleStartBookmarkJob('import')}
+                    className="zp-accent-bg flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    Importar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartBookmarkJob('export')}
+                    className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5 shrink-0" />
+                    Exportar
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* Servidor / Web */}
