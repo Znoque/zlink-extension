@@ -15,6 +15,7 @@ import {
   publishPublicCollection,
   unpublishPublicCollection,
 } from '../../shared/api';
+import { getApiBaseUrl } from '../../shared/storage';
 import type { PublicCollectionSummary } from '../../shared/types';
 
 interface PublicCollectionsModalProps {
@@ -51,13 +52,22 @@ export function PublicCollectionsModal({
   const [title, setTitle] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [webBaseUrl, setWebBaseUrl] = useState('https://link.znoque.com.br');
+  const [itemToDelete, setItemToDelete] = useState<PublicCollectionSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
       try {
-        const list = await listPublicCollections();
+        const [list, apiUrl] = await Promise.all([
+          listPublicCollections(),
+          getApiBaseUrl(),
+        ]);
         setCollections(list);
+        setWebBaseUrl(
+          apiUrl.includes('localhost') ? 'http://localhost:4200' : 'https://link.znoque.com.br',
+        );
       } catch {
         setError('Não foi possível carregar suas coleções públicas.');
       } finally {
@@ -111,18 +121,23 @@ export function PublicCollectionsModal({
     }
   }
 
-  async function handleUnpublish(id: string) {
+  async function confirmUnpublish() {
+    if (!itemToDelete) return;
+    setDeleting(true);
     try {
-      await unpublishPublicCollection(id);
-      setCollections((prev) => prev.filter((c) => c.id !== id));
+      await unpublishPublicCollection(itemToDelete.id);
+      setCollections((prev) => prev.filter((c) => c.id !== itemToDelete.id));
+      setItemToDelete(null);
       onToast('Coleção despublicada.');
     } catch {
       onToast('Erro ao despublicar coleção.');
+    } finally {
+      setDeleting(false);
     }
   }
 
   async function handleCopyLink(item: PublicCollectionSummary) {
-    const url = `https://link.znoque.com.br/c/${item.slug}`;
+    const url = `${webBaseUrl}/c/${item.slug}`;
     await navigator.clipboard.writeText(url);
     setCopiedId(item.id);
     setTimeout(() => setCopiedId(null), 1500);
@@ -130,7 +145,7 @@ export function PublicCollectionsModal({
   }
 
   return (
-    <div className="zp-bg flex h-full flex-col">
+    <div className="zp-bg relative flex h-full flex-col">
       <div className="zp-card zp-border flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">
           <Share2 className="zp-accent-text h-4 w-4" />
@@ -285,7 +300,7 @@ export function PublicCollectionsModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenUrl(`https://link.znoque.com.br/c/${item.slug}`)}
+                    onClick={() => onOpenUrl(`${webBaseUrl}/c/${item.slug}`)}
                     className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
                     title="Abrir página pública"
                   >
@@ -293,7 +308,7 @@ export function PublicCollectionsModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleUnpublish(item.id)}
+                    onClick={() => setItemToDelete(item)}
                     className="zp-text-muted rounded p-1 hover:text-red-400 cursor-pointer"
                     title="Despublicar"
                   >
@@ -305,6 +320,36 @@ export function PublicCollectionsModal({
           )}
         </div>
       </div>
+
+      {itemToDelete && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
+          <div className="zp-card zp-border w-full rounded-xl border p-4 shadow-2xl">
+            <h3 className="zp-text-primary text-sm font-semibold">Despublicar coleção?</h3>
+            <p className="zp-text-muted mt-1 truncate text-xs">
+              {itemToDelete.title || itemToDelete.category} (/c/{itemToDelete.slug})
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setItemToDelete(null)}
+                className="zp-elevated zp-border zp-text-muted flex-1 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmUnpublish()}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60 cursor-pointer"
+              >
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Despublicar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

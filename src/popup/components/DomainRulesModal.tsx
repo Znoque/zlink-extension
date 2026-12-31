@@ -28,6 +28,8 @@ export function DomainRulesModal({
   const [category, setCategory] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [favorite, setFavorite] = useState(false);
+  const [ruleToDelete, setRuleToDelete] = useState<DomainRuleResponse | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,18 +76,23 @@ export function DomainRulesModal({
     }
   }
 
-  async function handleDelete(id: string) {
+  async function confirmDelete() {
+    if (!ruleToDelete) return;
+    setDeleting(true);
     try {
-      await deleteDomainRule(id);
-      setRules((prev) => prev.filter((r) => r.id !== id));
+      await deleteDomainRule(ruleToDelete.id);
+      setRules((prev) => prev.filter((r) => r.id !== ruleToDelete.id));
+      setRuleToDelete(null);
       onToast('Regra removida.');
     } catch {
       onToast('Erro ao remover regra.');
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <div className="zp-bg flex h-full flex-col">
+    <div className="zp-bg relative flex h-full flex-col">
       <div className="zp-card zp-border flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">
           <Sparkles className="zp-accent-text h-4 w-4" />
@@ -213,7 +220,7 @@ export function DomainRulesModal({
 
                 <button
                   type="button"
-                  onClick={() => void handleDelete(rule.id)}
+                  onClick={() => setRuleToDelete(rule)}
                   className="zp-text-muted shrink-0 rounded p-1 hover:text-red-400 cursor-pointer"
                   title="Excluir regra"
                 >
@@ -224,6 +231,36 @@ export function DomainRulesModal({
           )}
         </div>
       </div>
+
+      {ruleToDelete && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
+          <div className="zp-card zp-border w-full rounded-xl border p-4 shadow-2xl">
+            <h3 className="zp-text-primary text-sm font-semibold">Excluir regra?</h3>
+            <p className="zp-text-muted mt-1 truncate text-xs">
+              Domínio: {ruleToDelete.domainPattern}
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setRuleToDelete(null)}
+                className="zp-elevated zp-border zp-text-muted flex-1 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60 cursor-pointer"
+              >
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
