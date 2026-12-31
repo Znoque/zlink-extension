@@ -105,3 +105,43 @@ export interface UiState {
   sortBy: 'newest' | 'oldest' | 'title_asc' | 'title_desc';
   period: 'all' | 'today' | '7d' | '30d';
 }
+
+export interface ImportResult {
+  totalFound: number;
+  imported: number;
+  skipped: number;
+}
+
+export interface DomainRuleRequest {
+  domainPattern: string;
+  category?: string;
+  tags?: string[];
+  favorite?: boolean;
+}
+
+export interface DomainRuleResponse {
+  id: string;
+  domainPattern: string;
+  category?: string;
+  tags: string[];
+  favorite: boolean;
+  createdAt: string;
+}
+
+export interface ShareCollectionRequest {
+  category: string;
+  title?: string;
+  description?: string;
+  customSlug?: string;
+}
+
+export interface PublicCollectionSummary {
+  id: string;
+  category: string;
+  slug: string;
+  title: string;
+  description?: string;
+  active: boolean;
+  expiresAt?: string;
+  createdAt: string;
+}

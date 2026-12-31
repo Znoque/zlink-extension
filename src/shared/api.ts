@@ -1,10 +1,15 @@
 import { clearSession, getApiBaseUrl, getSession, setSession } from './storage';
 import type {
   AuthResponse,
+  DomainRuleRequest,
+  DomainRuleResponse,
   ExtractedMetadata,
+  ImportResult,
   LinkRequest,
   LinkResponse,
   PagedResponse,
+  PublicCollectionSummary,
+  ShareCollectionRequest,
 } from './types';
 
 export class ApiError extends Error {
@@ -218,6 +223,51 @@ export async function sendFeedback(
     method: 'POST',
     body: JSON.stringify({ type, message }),
   });
+}
+
+export async function listDomainRules(): Promise<DomainRuleResponse[]> {
+  return request<DomainRuleResponse[]>('/domain-rules');
+}
+
+export async function createDomainRule(
+  payload: DomainRuleRequest,
+): Promise<DomainRuleResponse> {
+  return request<DomainRuleResponse>('/domain-rules', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteDomainRule(uuid: string): Promise<void> {
+  return request<void>(`/domain-rules/${encodeURIComponent(uuid)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listPublicCollections(): Promise<PublicCollectionSummary[]> {
+  return request<PublicCollectionSummary[]>('/collections/public');
+}
+
+export async function publishPublicCollection(
+  payload: ShareCollectionRequest,
+): Promise<PublicCollectionSummary> {
+  return request<PublicCollectionSummary>('/collections/public', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function unpublishPublicCollection(uuid: string): Promise<void> {
+  return request<void>(`/collections/public/${encodeURIComponent(uuid)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function importPublicCollection(slug: string): Promise<ImportResult> {
+  return request<ImportResult>(
+    `/collections/public/${encodeURIComponent(slug)}/import`,
+    { method: 'POST' },
+  );
 }
 
 export async function getOAuth2Providers(): Promise<

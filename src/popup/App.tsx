@@ -20,12 +20,21 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
+  Sparkles,
   Star,
   Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { createLink, deleteLink, listLinks, moveCategory, updateLink } from '../shared/api';
+import {
+  createLink,
+  deleteLink,
+  importPublicCollection,
+  listLinks,
+  moveCategory,
+  updateLink,
+} from '../shared/api';
 import {
   DEFAULT_API_URL,
   DEFAULT_SYNC_PREFS,
@@ -59,11 +68,16 @@ import type {
   SyncPrefs,
 } from '../shared/types';
 import { AuthView } from './components/AuthView';
+import { DomainRulesModal } from './components/DomainRulesModal';
 import { Favicon } from './components/Favicon';
 import { FeedbackModal } from './components/FeedbackModal';
 import { FolderTree } from './components/FolderTree';
 import { LinkForm } from './components/LinkForm';
 import { Logo } from './components/Logo';
+import {
+  PublicCollectionsModal,
+  extractPublicSlug,
+} from './components/PublicCollectionsModal';
 
 type NavTab = 'tab' | 'all' | 'categories' | 'settings';
 
@@ -111,6 +125,10 @@ export default function App() {
   const [linkToDelete, setLinkToDelete] = useState<LinkResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [showDomainRules, setShowDomainRules] = useState(false);
+  const [ruleInitialDomain, setRuleInitialDomain] = useState('');
+  const [showPublicCollections, setShowPublicCollections] = useState(false);
+  const [importingPublicTab, setImportingPublicTab] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [savingCurrent, setSavingCurrent] = useState(false);
@@ -480,6 +498,32 @@ export default function App() {
 
   const favoriteLinks = useMemo(() => links.filter((l) => l.favorite), [links]);
 
+  const publicSlugInTab = useMemo(() => {
+    if (!activeTab?.url) return null;
+    try {
+      const parsed = new URL(activeTab.url);
+      if (!parsed.pathname.startsWith('/c/')) return null;
+      return extractPublicSlug(activeTab.url);
+    } catch {
+      return null;
+    }
+  }, [activeTab]);
+
+  async function handleImportActivePublicTab() {
+    if (!publicSlugInTab) return;
+    setImportingPublicTab(true);
+    try {
+      const res = await importPublicCollection(publicSlugInTab);
+      await loadLinks();
+      triggerFavoriteSyncIfNeeded();
+      showToast(`${res.imported} link(s) importado(s) da coleção!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao importar coleção pública.');
+    } finally {
+      setImportingPublicTab(false);
+    }
+  }
+
   if (booting) {
     return (
       <div className="zp-bg flex h-full items-center justify-center">
@@ -507,6 +551,32 @@ export default function App() {
           setShowFeedback(false);
           showToast('Obrigado pelo feedback!');
         }}
+      />
+    );
+  }
+
+  if (showDomainRules) {
+    return (
+      <DomainRulesModal
+        initialDomain={ruleInitialDomain}
+        existingCategories={existingCategories}
+        onClose={() => {
+          setShowDomainRules(false);
+          setRuleInitialDomain('');
+        }}
+        onToast={showToast}
+      />
+    );
+  }
+
+  if (showPublicCollections) {
+    return (
+      <PublicCollectionsModal
+        existingCategories={existingCategories}
+        onClose={() => setShowPublicCollections(false)}
+        onImported={loadLinks}
+        onToast={showToast}
+        onOpenUrl={handleOpen}
       />
     );
   }
@@ -735,7 +805,23 @@ export default function App() {
                     </div>
                   </div>
 
-                  {currentTabMatch ? (
+                  {publicSlugInTab ? (
+                    <div className="mt-3 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={importingPublicTab}
+                        onClick={() => void handleImportActivePublicTab()}
+                        className="zp-accent-bg flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
+                      >
+                        {importingPublicTab ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        Importar coleção pública
+                      </button>
+                    </div>
+                  ) : currentTabMatch ? (
                     <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
                       <span className="text-[11px] font-medium text-emerald-400">
                         Já salvo no ZLink
@@ -777,6 +863,20 @@ export default function App() {
                         Detalhar
                       </button>
                     </div>
+                  )}
+
+                  {!publicSlugInTab && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRuleInitialDomain(getHostname(activeTab.url));
+                        setShowDomainRules(true);
+                      }}
+                      className="zp-accent-text mt-2 flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      Criar regra p/ {getHostname(activeTab.url)}
+                    </button>
                   )}
                 </div>
               ) : (
@@ -1120,6 +1220,34 @@ export default function App() {
                   </button>
                 </div>
               )}
+            </section>
+
+            {/* Regras por Domínio & Coleções Públicas */}
+            <section className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3">
+              <span className="zp-text-primary text-xs font-semibold">
+                Automação & Compartilhamento
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRuleInitialDomain('');
+                    setShowDomainRules(true);
+                  }}
+                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium cursor-pointer"
+                >
+                  <Sparkles className="zp-accent-text h-3.5 w-3.5 shrink-0" />
+                  Regras Domínio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPublicCollections(true)}
+                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium cursor-pointer"
+                >
+                  <Share2 className="zp-accent-text h-3.5 w-3.5 shrink-0" />
+                  Coleções
+                </button>
+              </div>
             </section>
 
             {/* Sincronização Automática Bidirecional */}

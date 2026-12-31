@@ -1,0 +1,226 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Loader2, Plus, Sparkles, Star, Trash2, X } from 'lucide-react';
+import {
+  createDomainRule,
+  deleteDomainRule,
+  listDomainRules,
+} from '../../shared/api';
+import type { DomainRuleResponse } from '../../shared/types';
+
+interface DomainRulesModalProps {
+  initialDomain?: string;
+  existingCategories: string[];
+  onClose: () => void;
+  onToast: (msg: string) => void;
+}
+
+export function DomainRulesModal({
+  initialDomain = '',
+  existingCategories,
+  onClose,
+  onToast,
+}: DomainRulesModalProps) {
+  const [rules, setRules] = useState<DomainRuleResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [domainPattern, setDomainPattern] = useState(initialDomain);
+  const [category, setCategory] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
+  const [favorite, setFavorite] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const list = await listDomainRules();
+        setRules(list);
+      } catch {
+        setError('Não foi possível carregar as regras.');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!domainPattern.trim()) return;
+    setError(null);
+    setSaving(true);
+
+    const tags = tagsInput
+      .split(',')
+      .map((t) => t.replace(/^#/, '').trim())
+      .filter(Boolean);
+
+    try {
+      const created = await createDomainRule({
+        domainPattern: domainPattern.trim(),
+        category: category.trim() || undefined,
+        tags,
+        favorite,
+      });
+      setRules((prev) => [created, ...prev]);
+      setDomainPattern('');
+      setCategory('');
+      setTagsInput('');
+      setFavorite(false);
+      onToast('Regra criada!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao criar regra.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await deleteDomainRule(id);
+      setRules((prev) => prev.filter((r) => r.id !== id));
+      onToast('Regra removida.');
+    } catch {
+      onToast('Erro ao remover regra.');
+    }
+  }
+
+  return (
+    <div className="zp-bg flex h-full flex-col">
+      <div className="zp-card zp-border flex items-center justify-between border-b px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="zp-accent-text h-4 w-4" />
+          <h2 className="zp-text-primary text-sm font-semibold">Regras por Domínio</h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="zp-text-muted zp-hover rounded-lg p-1.5 cursor-pointer"
+          title="Fechar"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+        <form
+          onSubmit={handleCreate}
+          className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3"
+        >
+          <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
+            Nova regra automática
+          </span>
+
+          <input
+            type="text"
+            required
+            value={domainPattern}
+            onChange={(e) => setDomainPattern(e.target.value)}
+            placeholder="Domínio (ex: youtube.com)"
+            className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              list="zlink-rule-cats"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder="Pasta (ex: Vídeos)"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+            />
+            <datalist id="zlink-rule-cats">
+              {existingCategories.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+
+            <input
+              type="text"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+              placeholder="Tags (vírgula)"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={favorite}
+              onChange={(e) => setFavorite(e.target.checked)}
+            />
+            <span className="zp-text-primary">Marcar como favorito automaticamente</span>
+          </label>
+
+          {error && (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-400">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="zp-accent-bg flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
+          >
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            Salvar regra
+          </button>
+        </form>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
+            Regras ativas ({rules.length})
+          </span>
+
+          {loading ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="zp-accent-text h-5 w-5 animate-spin" />
+            </div>
+          ) : rules.length === 0 ? (
+            <p className="zp-text-muted py-4 text-center text-xs">
+              Nenhuma regra configurada.
+            </p>
+          ) : (
+            rules.map((rule) => (
+              <div
+                key={rule.id}
+                className="zp-card zp-border flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="zp-text-primary flex items-center gap-1.5 text-xs font-semibold">
+                    <span className="truncate">{rule.domainPattern}</span>
+                    {rule.favorite && (
+                      <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
+                    )}
+                  </div>
+                  <div className="zp-text-muted truncate text-[10px]">
+                    {[
+                      rule.category ? `Pasta: ${rule.category}` : null,
+                      rule.tags?.length ? rule.tags.map((t) => `#${t}`).join(' ') : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ') || 'Sem pasta/tags'}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(rule.id)}
+                  className="zp-text-muted shrink-0 rounded p-1 hover:text-red-400 cursor-pointer"
+                  title="Excluir regra"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
