@@ -39,6 +39,7 @@ import {
   DEFAULT_API_URL,
   DEFAULT_SYNC_PREFS,
   DEFAULT_UI_STATE,
+  IS_DEV_MODE,
   LOCAL_API_URL,
   clearSession,
   getApiBaseUrl,
@@ -1356,7 +1357,7 @@ export default function App() {
                 </button>
               </div>
 
-              {import.meta.env.DEV && (
+              {IS_DEV_MODE && (
                 <div className="flex gap-1.5">
                   <button
                     type="button"

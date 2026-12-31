@@ -12,6 +12,7 @@ import {
 } from '../../shared/api';
 import {
   DEFAULT_API_URL,
+  IS_DEV_MODE,
   LOCAL_API_URL,
   getApiBaseUrl,
   setApiBaseUrl,
@@ -488,7 +489,7 @@ export function AuthView({ onSuccess }: AuthViewProps) {
         )}
       </div>
 
-      {import.meta.env.DEV ? (
+      {IS_DEV_MODE ? (
         <div className="zp-border border-t pt-2.5">
           <button
             type="button"

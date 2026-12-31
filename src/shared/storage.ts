@@ -19,6 +19,7 @@ const KEYS = {
 
 export const DEFAULT_API_URL = 'https://link.znoque.com.br/api/v1';
 export const LOCAL_API_URL = 'http://localhost:8080/api/v1';
+export const IS_DEV_MODE = import.meta.env.DEV || import.meta.env.MODE === 'development';
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   theme: 'dark',
@@ -69,12 +70,12 @@ export async function clearSession(): Promise<void> {
 }
 
 export async function getApiBaseUrl(): Promise<string> {
-  if (!import.meta.env.DEV) {
+  if (!IS_DEV_MODE) {
     return DEFAULT_API_URL;
   }
   const url = await getItem<string>(KEYS.API_URL);
   if (!url || url.includes('api.znoque.com.br')) {
-    return DEFAULT_API_URL;
+    return LOCAL_API_URL;
   }
   return url.replace(/\/+$/, '');
 }
