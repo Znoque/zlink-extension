@@ -90,6 +90,9 @@ export function DomainRulesModal({
         <div className="flex items-center gap-2">
           <Sparkles className="zp-accent-text h-4 w-4" />
           <h2 className="zp-text-primary text-sm font-semibold">Regras por Domínio</h2>
+          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-400">
+            Novo
+          </span>
         </div>
         <button
           type="button"

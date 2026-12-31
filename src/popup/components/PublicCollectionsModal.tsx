@@ -135,6 +135,9 @@ export function PublicCollectionsModal({
         <div className="flex items-center gap-2">
           <Share2 className="zp-accent-text h-4 w-4" />
           <h2 className="zp-text-primary text-sm font-semibold">Coleções Públicas</h2>
+          <span className="zp-accent-soft zp-accent-text rounded px-1.5 py-0.5 text-[9px] font-bold uppercase">
+            Beta
+          </span>
         </div>
         <button
           type="button"
@@ -192,15 +195,21 @@ export function PublicCollectionsModal({
           onSubmit={handlePublish}
           className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3"
         >
-          <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
-            Compartilhar pasta
-          </span>
+          <div className="flex items-center justify-between">
+            <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
+              Compartilhar pasta
+            </span>
+            <span className="zp-text-muted text-[10px]">
+              {collections.length}/3 no plano gratuito
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <select
               required
+              disabled={collections.length >= 3}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
             >
               <option value="">Selecione a pasta...</option>
               {existingCategories.map((c) => (
@@ -211,15 +220,16 @@ export function PublicCollectionsModal({
             </select>
             <input
               type="text"
+              disabled={collections.length >= 3}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Título público (opcional)"
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
             />
           </div>
           <button
             type="submit"
-            disabled={publishing || !category}
+            disabled={publishing || !category || collections.length >= 3}
             className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             {publishing ? (
@@ -227,7 +237,7 @@ export function PublicCollectionsModal({
             ) : (
               <Share2 className="zp-accent-text h-3.5 w-3.5" />
             )}
-            Publicar pasta
+            {collections.length >= 3 ? 'Limite de 3 coleções atingido' : 'Publicar pasta'}
           </button>
         </form>
 

@@ -1234,18 +1234,24 @@ export default function App() {
                     setRuleInitialDomain('');
                     setShowDomainRules(true);
                   }}
-                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium cursor-pointer"
+                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[11px] font-medium cursor-pointer"
                 >
                   <Sparkles className="zp-accent-text h-3.5 w-3.5 shrink-0" />
-                  Regras Domínio
+                  <span>Regras</span>
+                  <span className="rounded bg-emerald-500/15 px-1 py-0.2 text-[8px] font-bold uppercase text-emerald-400">
+                    Novo
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowPublicCollections(true)}
-                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-medium cursor-pointer"
+                  className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[11px] font-medium cursor-pointer"
                 >
                   <Share2 className="zp-accent-text h-3.5 w-3.5 shrink-0" />
-                  Coleções
+                  <span>Coleções</span>
+                  <span className="zp-accent-soft zp-accent-text rounded px-1 py-0.2 text-[8px] font-bold uppercase">
+                    Beta
+                  </span>
                 </button>
               </div>
             </section>
