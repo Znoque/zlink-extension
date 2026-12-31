@@ -5,6 +5,7 @@ import {
   Folder,
   FolderOpen,
   GripVertical,
+  Search,
 } from 'lucide-react';
 import type { LinkResponse } from '../../shared/types';
 
@@ -103,6 +104,28 @@ export function FolderTree({
   const expanded = useMemo(() => new Set(expandedFolders), [expandedFolders]);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const [draggingFolder, setDraggingFolder] = useState<string | null>(null);
+  const [folderQuery, setFolderQuery] = useState('');
+
+  const filteredRoots = useMemo(() => {
+    const q = folderQuery.trim().toLowerCase();
+    if (!q) return roots;
+
+    function filterNode(node: TreeNode): TreeNode | null {
+      const matchedChildren = node.children
+        .map(filterNode)
+        .filter((n): n is TreeNode => n !== null);
+      const selfMatches = node.name.toLowerCase().includes(q);
+      if (selfMatches || matchedChildren.length > 0) {
+        return {
+          ...node,
+          children: selfMatches ? node.children : matchedChildren,
+        };
+      }
+      return null;
+    }
+
+    return roots.map(filterNode).filter((n): n is TreeNode => n !== null);
+  }, [roots, folderQuery]);
 
   function toggle(path: string) {
     onToggleFolder(path);
@@ -139,7 +162,9 @@ export function FolderTree({
   }
 
   function renderNode(node: TreeNode, depth = 0) {
-    const isOpen = expanded.has(node.fullPath);
+    const isOpen = folderQuery.trim()
+      ? node.children.length > 0 || expanded.has(node.fullPath)
+      : expanded.has(node.fullPath);
     const isOver = dragOverPath === node.fullPath;
 
     return (
@@ -216,9 +241,20 @@ export function FolderTree({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between px-1">
         <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
-          Árvore de Pastas ({roots.length})
+          Árvore de Pastas ({filteredRoots.length})
         </span>
         <span className="zp-text-muted text-[10px]">Arraste links ou pastas</span>
+      </div>
+
+      <div className="zp-card zp-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+        <Search className="zp-text-muted h-3.5 w-3.5 shrink-0" />
+        <input
+          type="search"
+          value={folderQuery}
+          onChange={(e) => setFolderQuery(e.target.value)}
+          placeholder="Filtrar pastas..."
+          className="zp-text-primary w-full bg-transparent text-xs outline-none"
+        />
       </div>
 
       {draggingFolder && draggingFolder.includes('/') && (
@@ -244,7 +280,13 @@ export function FolderTree({
         </div>
       )}
 
-      {roots.map((root) => renderNode(root, 0))}
+      {filteredRoots.length === 0 && folderQuery.trim() ? (
+        <p className="zp-text-muted py-6 text-center text-xs">
+          Nenhuma pasta encontrada.
+        </p>
+      ) : (
+        filteredRoots.map((root) => renderNode(root, 0))
+      )}
 
       {uncategorized.length > 0 && (
         <div className="flex flex-col gap-1">

@@ -238,6 +238,16 @@ export async function createDomainRule(
   });
 }
 
+export async function updateDomainRule(
+  uuid: string,
+  payload: DomainRuleRequest,
+): Promise<DomainRuleResponse> {
+  return request<DomainRuleResponse>(`/domain-rules/${encodeURIComponent(uuid)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function deleteDomainRule(uuid: string): Promise<void> {
   return request<void>(`/domain-rules/${encodeURIComponent(uuid)}`, {
     method: 'DELETE',

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Loader2, Plus, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   createDomainRule,
   deleteDomainRule,
   listDomainRules,
+  updateDomainRule,
 } from '../../shared/api';
 import type { DomainRuleResponse } from '../../shared/types';
 
@@ -28,6 +29,7 @@ export function DomainRulesModal({
   const [category, setCategory] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [favorite, setFavorite] = useState(false);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [ruleToDelete, setRuleToDelete] = useState<DomainRuleResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,25 @@ export function DomainRulesModal({
     })();
   }, []);
 
-  async function handleCreate(e: FormEvent) {
+  function startEdit(rule: DomainRuleResponse) {
+    setEditingRuleId(rule.id);
+    setDomainPattern(rule.domainPattern);
+    setCategory(rule.category ?? '');
+    setTagsInput((rule.tags ?? []).join(', '));
+    setFavorite(Boolean(rule.favorite));
+    setError(null);
+  }
+
+  function cancelEdit() {
+    setEditingRuleId(null);
+    setDomainPattern('');
+    setCategory('');
+    setTagsInput('');
+    setFavorite(false);
+    setError(null);
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!domainPattern.trim()) return;
     setError(null);
@@ -57,20 +77,25 @@ export function DomainRulesModal({
       .filter(Boolean);
 
     try {
-      const created = await createDomainRule({
+      const payload = {
         domainPattern: domainPattern.trim(),
         category: category.trim() || undefined,
         tags,
         favorite,
-      });
-      setRules((prev) => [created, ...prev]);
-      setDomainPattern('');
-      setCategory('');
-      setTagsInput('');
-      setFavorite(false);
-      onToast('Regra criada!');
+      };
+      if (editingRuleId) {
+        const updated = await updateDomainRule(editingRuleId, payload);
+        setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        cancelEdit();
+        onToast('Regra atualizada!');
+      } else {
+        const created = await createDomainRule(payload);
+        setRules((prev) => [created, ...prev]);
+        cancelEdit();
+        onToast('Regra criada!');
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao criar regra.');
+      setError(err instanceof Error ? err.message : 'Erro ao salvar regra.');
     } finally {
       setSaving(false);
     }
@@ -113,12 +138,23 @@ export function DomainRulesModal({
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
         <form
-          onSubmit={handleCreate}
+          onSubmit={handleSubmit}
           className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3"
         >
-          <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
-            Nova regra automática
-          </span>
+          <div className="flex items-center justify-between">
+            <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
+              {editingRuleId ? 'Editar regra automática' : 'Nova regra automática'}
+            </span>
+            {editingRuleId && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                className="zp-accent-text text-[11px] font-medium hover:underline cursor-pointer"
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
 
           <input
             type="text"
@@ -178,7 +214,7 @@ export function DomainRulesModal({
             ) : (
               <Plus className="h-3.5 w-3.5" />
             )}
-            Salvar regra
+            {editingRuleId ? 'Salvar alterações' : 'Salvar regra'}
           </button>
         </form>
 
@@ -218,14 +254,24 @@ export function DomainRulesModal({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setRuleToDelete(rule)}
-                  className="zp-text-muted shrink-0 rounded p-1 hover:text-red-400 cursor-pointer"
-                  title="Excluir regra"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(rule)}
+                    className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                    title="Editar regra"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRuleToDelete(rule)}
+                    className="zp-text-muted rounded p-1 hover:text-red-400 cursor-pointer"
+                    title="Excluir regra"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))
           )}
