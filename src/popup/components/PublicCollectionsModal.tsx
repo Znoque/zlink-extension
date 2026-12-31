@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Check,
   Copy,
   Download,
   ExternalLink,
   Loader2,
+  Pencil,
+  Search,
   Share2,
   Trash2,
   X,
@@ -35,6 +37,14 @@ export function extractPublicSlug(input: string): string | null {
   return null;
 }
 
+type ExpiryOption = 'none' | '24h' | '7d' | '30d';
+
+function computeExpiresAt(opt: ExpiryOption): string | null {
+  if (opt === 'none') return null;
+  const hours = opt === '24h' ? 24 : opt === '7d' ? 24 * 7 : 24 * 30;
+  return new Date(Date.now() + hours * 3_600_000).toISOString();
+}
+
 export function PublicCollectionsModal({
   existingCategories,
   onClose,
@@ -48,9 +58,15 @@ export function PublicCollectionsModal({
   const [importInput, setImportInput] = useState('');
   const [importing, setImporting] = useState(false);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState('');
   const [title, setTitle] = useState('');
+  const [customSlug, setCustomSlug] = useState('');
+  const [description, setDescription] = useState('');
+  const [expiry, setExpiry] = useState<ExpiryOption>('none');
   const [publishing, setPublishing] = useState(false);
+
+  const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [webBaseUrl, setWebBaseUrl] = useState('https://link.znoque.com.br');
   const [itemToDelete, setItemToDelete] = useState<PublicCollectionSummary | null>(null);
@@ -75,6 +91,39 @@ export function PublicCollectionsModal({
       }
     })();
   }, []);
+
+  const filteredCollections = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return collections;
+    return collections.filter(
+      (c) =>
+        c.title?.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q),
+    );
+  }, [collections, query]);
+
+  const limitReached = !editingId && collections.length >= 3;
+
+  function startEdit(item: PublicCollectionSummary) {
+    setEditingId(item.id);
+    setCategory(item.category);
+    setTitle(item.title ?? '');
+    setCustomSlug(item.slug);
+    setDescription(item.description ?? '');
+    setExpiry('none');
+    setError(null);
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setCategory('');
+    setTitle('');
+    setCustomSlug('');
+    setDescription('');
+    setExpiry('none');
+    setError(null);
+  }
 
   async function handleImport(e: FormEvent) {
     e.preventDefault();
@@ -106,14 +155,17 @@ export function PublicCollectionsModal({
       const created = await publishPublicCollection({
         category: category.trim(),
         title: title.trim() || undefined,
+        customSlug: customSlug.trim() || undefined,
+        description: description.trim() || undefined,
+        expiresAt: computeExpiresAt(expiry),
       });
       setCollections((prev) => [
         created,
         ...prev.filter((c) => c.id !== created.id),
       ]);
-      setCategory('');
-      setTitle('');
-      onToast('Coleção publicada!');
+      const wasEditing = Boolean(editingId);
+      resetForm();
+      onToast(wasEditing ? 'Coleção atualizada!' : 'Coleção publicada!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao publicar coleção.');
     } finally {
@@ -127,6 +179,7 @@ export function PublicCollectionsModal({
     try {
       await unpublishPublicCollection(itemToDelete.id);
       setCollections((prev) => prev.filter((c) => c.id !== itemToDelete.id));
+      if (editingId === itemToDelete.id) resetForm();
       setItemToDelete(null);
       onToast('Coleção despublicada.');
     } catch {
@@ -179,15 +232,12 @@ export function PublicCollectionsModal({
           <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
             Importar coleção pública
           </span>
-          <p className="zp-text-muted text-[11px]">
-            Cole a URL de uma coleção (<code>/c/...</code>) para importar os links direto para sua conta.
-          </p>
           <div className="flex gap-1.5">
             <input
               type="text"
               value={importInput}
               onChange={(e) => setImportInput(e.target.value)}
-              placeholder="https://link.znoque.com.br/c/..."
+              placeholder="Cole a URL (/c/...) ou slug"
               className="zp-elevated zp-border zp-text-primary min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
             />
             <button
@@ -205,28 +255,39 @@ export function PublicCollectionsModal({
           </div>
         </form>
 
-        {/* Compartilhar uma pasta */}
+        {/* Compartilhar / Editar pasta */}
         <form
           onSubmit={handlePublish}
           className="zp-card zp-border flex flex-col gap-2 rounded-xl border p-3"
         >
           <div className="flex items-center justify-between">
             <span className="zp-text-muted text-[10px] font-semibold uppercase tracking-wider">
-              Compartilhar pasta
+              {editingId ? 'Editar coleção' : 'Compartilhar pasta'}
             </span>
-            <span className="zp-text-muted text-[10px]">
-              {collections.length}/3 no plano gratuito
-            </span>
+            {editingId ? (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="zp-accent-text text-[11px] font-medium hover:underline cursor-pointer"
+              >
+                Cancelar
+              </button>
+            ) : (
+              <span className="zp-text-muted text-[10px]">
+                {collections.length}/3 no plano gratuito
+              </span>
+            )}
           </div>
+
           <div className="grid grid-cols-2 gap-2">
             <select
               required
-              disabled={collections.length >= 3}
+              disabled={limitReached || Boolean(editingId)}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
             >
-              <option value="">Selecione a pasta...</option>
+              <option value="">Pasta...</option>
               {existingCategories.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -235,16 +296,48 @@ export function PublicCollectionsModal({
             </select>
             <input
               type="text"
-              disabled={collections.length >= 3}
+              disabled={limitReached}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Título público (opcional)"
+              placeholder="Título público"
               className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              disabled={limitReached}
+              value={customSlug}
+              onChange={(e) => setCustomSlug(e.target.value)}
+              placeholder="Slug (opcional)"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+            <select
+              disabled={limitReached}
+              value={expiry}
+              onChange={(e) => setExpiry(e.target.value as ExpiryOption)}
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
+            >
+              <option value="none">Sem expiração</option>
+              <option value="24h">24 horas</option>
+              <option value="7d">7 dias</option>
+              <option value="30d">30 dias</option>
+            </select>
+          </div>
+
+          <input
+            type="text"
+            disabled={limitReached}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Descrição breve (opcional)"
+            className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
+          />
+
           <button
             type="submit"
-            disabled={publishing || !category || collections.length >= 3}
+            disabled={publishing || !category || limitReached}
             className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             {publishing ? (
@@ -252,26 +345,43 @@ export function PublicCollectionsModal({
             ) : (
               <Share2 className="zp-accent-text h-3.5 w-3.5" />
             )}
-            {collections.length >= 3 ? 'Limite de 3 coleções atingido' : 'Publicar pasta'}
+            {limitReached
+              ? 'Limite de 3 coleções atingido'
+              : editingId
+                ? 'Salvar alterações'
+                : 'Publicar pasta'}
           </button>
         </form>
 
-        {/* Minhas coleções publicadas */}
-        <div className="flex flex-col gap-1.5">
+        {/* Minhas coleções publicadas + busca */}
+        <div className="flex flex-col gap-2">
           <span className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
-            Minhas coleções ({collections.length})
+            Minhas coleções ({filteredCollections.length})
           </span>
+
+          {collections.length > 0 && (
+            <div className="zp-card zp-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+              <Search className="zp-text-muted h-3.5 w-3.5 shrink-0" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar por título, pasta ou slug..."
+                className="zp-text-primary w-full bg-transparent text-xs outline-none"
+              />
+            </div>
+          )}
 
           {loading ? (
             <div className="flex justify-center py-5">
               <Loader2 className="zp-accent-text h-5 w-5 animate-spin" />
             </div>
-          ) : collections.length === 0 ? (
+          ) : filteredCollections.length === 0 ? (
             <p className="zp-text-muted py-4 text-center text-xs">
-              Nenhuma coleção publicada ainda.
+              Nenhuma coleção encontrada.
             </p>
           ) : (
-            collections.map((item) => (
+            filteredCollections.map((item) => (
               <div
                 key={item.id}
                 className="zp-card zp-border flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
@@ -283,6 +393,11 @@ export function PublicCollectionsModal({
                   <p className="zp-text-muted truncate text-[10px]">
                     /c/{item.slug} • {item.category}
                   </p>
+                  {item.expiresAt && (
+                    <p className="text-[10px] text-amber-400">
+                      Até {new Date(item.expiresAt).toLocaleDateString('pt-BR')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -305,6 +420,14 @@ export function PublicCollectionsModal({
                     title="Abrir página pública"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(item)}
+                    className="zp-text-muted zp-hover rounded p-1 cursor-pointer"
+                    title="Editar coleção"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"

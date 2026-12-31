@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Loader2, Pencil, Plus, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Loader2, Pencil, Plus, Search, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   createDomainRule,
   deleteDomainRule,
@@ -32,7 +32,32 @@ export function DomainRulesModal({
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [ruleToDelete, setRuleToDelete] = useState<DomainRuleResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filterCat, setFilterCat] = useState('');
+  const [onlyFavRules, setOnlyFavRules] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const ruleCategories = useMemo(
+    () =>
+      Array.from(
+        new Set(rules.map((r) => r.category?.trim()).filter((c): c is string => Boolean(c))),
+      ).sort(),
+    [rules],
+  );
+
+  const filteredRules = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rules.filter((r) => {
+      if (onlyFavRules && !r.favorite) return false;
+      if (filterCat && (r.category?.trim() || '') !== filterCat) return false;
+      if (!q) return true;
+      return (
+        r.domainPattern.toLowerCase().includes(q) ||
+        r.category?.toLowerCase().includes(q) ||
+        r.tags?.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [rules, query, filterCat, onlyFavRules]);
 
   useEffect(() => {
     void (async () => {
@@ -218,21 +243,62 @@ export function DomainRulesModal({
           </button>
         </form>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <span className="zp-text-muted px-1 text-[10px] font-semibold uppercase tracking-wider">
-            Regras ativas ({rules.length})
+            Regras ativas ({filteredRules.length})
           </span>
+
+          {rules.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <div className="zp-card zp-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5">
+                <Search className="zp-text-muted h-3.5 w-3.5 shrink-0" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar por domínio, pasta ou tag..."
+                  className="zp-text-primary w-full bg-transparent text-xs outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={filterCat}
+                  onChange={(e) => setFilterCat(e.target.value)}
+                  className="zp-card zp-border zp-text-muted min-w-0 flex-1 rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
+                >
+                  <option value="">Pasta: Todas</option>
+                  {ruleCategories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setOnlyFavRules((v) => !v)}
+                  className={`flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                    onlyFavRules
+                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-400'
+                      : 'zp-card zp-border zp-text-muted'
+                  }`}
+                >
+                  <Star className={`h-3 w-3 ${onlyFavRules ? 'fill-amber-400' : ''}`} />
+                  Favoritas
+                </button>
+              </div>
+            </div>
+          )}
 
           {loading ? (
             <div className="flex justify-center py-6">
               <Loader2 className="zp-accent-text h-5 w-5 animate-spin" />
             </div>
-          ) : rules.length === 0 ? (
+          ) : filteredRules.length === 0 ? (
             <p className="zp-text-muted py-4 text-center text-xs">
-              Nenhuma regra configurada.
+              Nenhuma regra encontrada.
             </p>
           ) : (
-            rules.map((rule) => (
+            filteredRules.map((rule) => (
               <div
                 key={rule.id}
                 className="zp-card zp-border flex items-center justify-between gap-2 rounded-lg border px-3 py-2"

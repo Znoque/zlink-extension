@@ -133,6 +133,7 @@ export interface ShareCollectionRequest {
   title?: string;
   description?: string;
   customSlug?: string;
+  expiresAt?: string | null;
 }
 
 export interface PublicCollectionSummary {
