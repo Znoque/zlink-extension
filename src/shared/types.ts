@@ -129,8 +129,38 @@ export interface DomainRuleResponse {
   createdAt: string;
 }
 
+export type FeedbackType = 'IMPROVEMENT' | 'FEATURE' | 'BUG' | 'OTHER';
+export type FeedbackStatus = 'NEW' | 'REVIEWING' | 'PLANNED' | 'DONE' | 'ARCHIVED';
+
+export interface FeedbackReplyDto {
+  id: string;
+  authorRole: 'USER' | 'ADMIN';
+  authorName: string;
+  message: string;
+  createdAt?: string | null;
+}
+
+export interface FeedbackItem {
+  uuid: string;
+  userUuid: string;
+  userName: string;
+  userEmail: string;
+  type: FeedbackType;
+  message: string;
+  status: FeedbackStatus;
+  adminReply?: string | null;
+  repliedByName?: string | null;
+  repliedAt?: string | null;
+  replies?: FeedbackReplyDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ShareCollectionRequest {
-  category: string;
+  id?: string;
+  selectionMode?: 'CATEGORY' | 'CUSTOM';
+  category?: string;
+  linkIds?: string[];
   title?: string;
   description?: string;
   customSlug?: string;
@@ -139,7 +169,9 @@ export interface ShareCollectionRequest {
 
 export interface PublicCollectionSummary {
   id: string;
+  selectionMode?: 'CATEGORY' | 'CUSTOM';
   category: string;
+  linkIds?: string[];
   slug: string;
   title: string;
   description?: string;

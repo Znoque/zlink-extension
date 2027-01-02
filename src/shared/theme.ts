@@ -48,36 +48,36 @@ const SURFACE_TOKENS: Record<
   }
 > = {
   slate: {
-    dark: { bg: '#020617', card: '#0f172a', elevated: '#1e293b', border: '#1e293b' },
-    light: { bg: '#f8fafc', card: '#ffffff', elevated: '#e2e8f0', border: '#cbd5e1' },
+    dark: { bg: '#020617', card: '#0f172a', elevated: '#1e293b', border: '#334155' },
+    light: { bg: '#f8fafc', card: '#ffffff', elevated: '#e2e8f0', border: '#94a3b8' },
   },
   zinc: {
-    dark: { bg: '#09090b', card: '#141417', elevated: '#27272a', border: '#27272a' },
-    light: { bg: '#fafafa', card: '#ffffff', elevated: '#e4e4e7', border: '#d4d4d8' },
+    dark: { bg: '#09090b', card: '#141417', elevated: '#27272a', border: '#3f3f46' },
+    light: { bg: '#fafafa', card: '#ffffff', elevated: '#e4e4e7', border: '#a1a1aa' },
   },
   stone: {
-    dark: { bg: '#0c0a09', card: '#1c1917', elevated: '#292524', border: '#292524' },
-    light: { bg: '#fafaf9', card: '#ffffff', elevated: '#e7e5e4', border: '#d6d3d1' },
+    dark: { bg: '#0c0a09', card: '#1c1917', elevated: '#292524', border: '#44403c' },
+    light: { bg: '#fafaf9', card: '#ffffff', elevated: '#e7e5e4', border: '#a8a29e' },
   },
   midnight: {
-    dark: { bg: '#000000', card: '#0a0a0a', elevated: '#171717', border: '#262626' },
-    light: { bg: '#ffffff', card: '#f8fafc', elevated: '#e2e8f0', border: '#cbd5e1' },
+    dark: { bg: '#000000', card: '#0a0a0a', elevated: '#171717', border: '#333333' },
+    light: { bg: '#ffffff', card: '#f8fafc', elevated: '#e2e8f0', border: '#94a3b8' },
   },
   ocean: {
-    dark: { bg: '#06101e', card: '#0c192c', elevated: '#162742', border: '#1e3557' },
-    light: { bg: '#f0f7ff', card: '#ffffff', elevated: '#dbeafe', border: '#bfdbfe' },
+    dark: { bg: '#06101e', card: '#0c192c', elevated: '#162742', border: '#274570' },
+    light: { bg: '#f0f7ff', card: '#ffffff', elevated: '#dbeafe', border: '#93c5fd' },
   },
   forest: {
-    dark: { bg: '#05120c', card: '#0a1f15', elevated: '#133122', border: '#19402d' },
-    light: { bg: '#f0fdf4', card: '#ffffff', elevated: '#dcfce7', border: '#bbf7d0' },
+    dark: { bg: '#04110b', card: '#0a1f16', elevated: '#133124', border: '#1f523b' },
+    light: { bg: '#f0fdf4', card: '#ffffff', elevated: '#dcfce7', border: '#86efac' },
   },
   plum: {
-    dark: { bg: '#0d0617', card: '#170d26', elevated: '#27173f', border: '#352054' },
-    light: { bg: '#faf5ff', card: '#ffffff', elevated: '#f3e8ff', border: '#e9d5ff' },
+    dark: { bg: '#0e0717', card: '#180e26', elevated: '#26183b', border: '#452b6e' },
+    light: { bg: '#faf5ff', card: '#ffffff', elevated: '#f3e8ff', border: '#c4b5fd' },
   },
   espresso: {
-    dark: { bg: '#120b07', card: '#1c120c', elevated: '#2b1c14', border: '#3d281c' },
-    light: { bg: '#fffbeb', card: '#ffffff', elevated: '#fef3c7', border: '#fde68a' },
+    dark: { bg: '#120b07', card: '#1f140d', elevated: '#2e1f15', border: '#593e2b' },
+    light: { bg: '#fffbeb', card: '#ffffff', elevated: '#fef3c7', border: '#d9b061' },
   },
 };
 

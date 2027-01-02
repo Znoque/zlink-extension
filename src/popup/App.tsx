@@ -639,6 +639,7 @@ export default function App() {
     return (
       <PublicCollectionsModal
         existingCategories={existingCategories}
+        links={links}
         onClose={() => setShowPublicCollections(false)}
         onImported={loadLinks}
         onToast={showToast}

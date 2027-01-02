@@ -19,10 +19,11 @@ import {
 } from '../../shared/api';
 import { getApiBaseUrl } from '../../shared/storage';
 import { ThemeSelect } from './ThemeSelect';
-import type { PublicCollectionSummary } from '../../shared/types';
+import type { LinkResponse, PublicCollectionSummary } from '../../shared/types';
 
 interface PublicCollectionsModalProps {
   existingCategories: string[];
+  links?: LinkResponse[];
   onClose: () => void;
   onImported: () => Promise<void>;
   onToast: (msg: string) => void;
@@ -48,6 +49,7 @@ function computeExpiresAt(opt: ExpiryOption): string | null {
 
 export function PublicCollectionsModal({
   existingCategories,
+  links = [],
   onClose,
   onImported,
   onToast,
@@ -60,7 +62,10 @@ export function PublicCollectionsModal({
   const [importing, setImporting] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState<'CATEGORY' | 'CUSTOM'>('CATEGORY');
   const [category, setCategory] = useState('');
+  const [selectedLinkIds, setSelectedLinkIds] = useState<string[]>([]);
+  const [linkSearch, setLinkSearch] = useState('');
   const [title, setTitle] = useState('');
   const [customSlug, setCustomSlug] = useState('');
   const [description, setDescription] = useState('');
@@ -93,22 +98,42 @@ export function PublicCollectionsModal({
     })();
   }, []);
 
+  const filteredLinksForPicker = useMemo(() => {
+    const q = linkSearch.trim().toLowerCase();
+    if (!q) return links;
+    return links.filter(
+      (l) =>
+        l.title?.toLowerCase().includes(q) ||
+        l.url.toLowerCase().includes(q) ||
+        l.category?.toLowerCase().includes(q),
+    );
+  }, [links, linkSearch]);
+
   const filteredCollections = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return collections;
     return collections.filter(
       (c) =>
         c.title?.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
+        c.category?.toLowerCase().includes(q) ||
         c.slug.toLowerCase().includes(q),
     );
   }, [collections, query]);
 
   const limitReached = !editingId && collections.length >= 3;
 
+  function toggleSelectedLink(id: string) {
+    setSelectedLinkIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
   function startEdit(item: PublicCollectionSummary) {
     setEditingId(item.id);
-    setCategory(item.category);
+    setSelectionMode(item.selectionMode === 'CUSTOM' ? 'CUSTOM' : 'CATEGORY');
+    setCategory(item.category ?? '');
+    setSelectedLinkIds(item.linkIds ?? []);
+    setLinkSearch('');
     setTitle(item.title ?? '');
     setCustomSlug(item.slug);
     setDescription(item.description ?? '');
@@ -118,7 +143,10 @@ export function PublicCollectionsModal({
 
   function resetForm() {
     setEditingId(null);
+    setSelectionMode('CATEGORY');
     setCategory('');
+    setSelectedLinkIds([]);
+    setLinkSearch('');
     setTitle('');
     setCustomSlug('');
     setDescription('');
@@ -149,12 +177,22 @@ export function PublicCollectionsModal({
 
   async function handlePublish(e: FormEvent) {
     e.preventDefault();
-    if (!category.trim()) return;
+    if (selectionMode === 'CATEGORY' && !category.trim()) {
+      setError('Selecione uma pasta para compartilhar.');
+      return;
+    }
+    if (selectionMode === 'CUSTOM' && selectedLinkIds.length === 0) {
+      setError('Selecione pelo menos 1 link para a coleção personalizada.');
+      return;
+    }
     setError(null);
     setPublishing(true);
     try {
       const created = await publishPublicCollection({
-        category: category.trim(),
+        id: editingId ?? undefined,
+        selectionMode,
+        category: selectionMode === 'CATEGORY' ? category.trim() : undefined,
+        linkIds: selectionMode === 'CUSTOM' ? selectedLinkIds : undefined,
         title: title.trim() || undefined,
         customSlug: customSlug.trim() || undefined,
         description: description.trim() || undefined,
@@ -208,14 +246,25 @@ export function PublicCollectionsModal({
             Beta
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="zp-text-muted zp-hover rounded-lg p-1.5 cursor-pointer"
-          title="Fechar"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onOpenUrl(`${webBaseUrl}/colecoes`)}
+            className="zp-elevated zp-border zp-text-primary zp-hover flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer"
+            title="Explorar Mural de Coleções Públicas"
+          >
+            <span>Mural</span>
+            <ExternalLink className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="zp-text-muted zp-hover rounded-lg p-1.5 cursor-pointer"
+            title="Fechar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3.5">
@@ -280,18 +329,53 @@ export function PublicCollectionsModal({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <ThemeSelect
-              ariaLabel="Pasta da coleção"
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
               disabled={limitReached || Boolean(editingId)}
-              value={category}
-              onChange={setCategory}
-              placeholder="Pasta..."
-              options={[
-                { value: '', label: 'Pasta...' },
-                ...existingCategories.map((c) => ({ value: c, label: c })),
-              ]}
-            />
+              onClick={() => setSelectionMode('CATEGORY')}
+              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-50 ${
+                selectionMode === 'CATEGORY'
+                  ? 'zp-accent-soft zp-accent-text border-[var(--zp-accent)]'
+                  : 'zp-elevated zp-border zp-text-muted zp-hover'
+              }`}
+            >
+              Por pasta
+            </button>
+            <button
+              type="button"
+              disabled={limitReached || Boolean(editingId)}
+              onClick={() => setSelectionMode('CUSTOM')}
+              className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-50 ${
+                selectionMode === 'CUSTOM'
+                  ? 'zp-accent-soft zp-accent-text border-[var(--zp-accent)]'
+                  : 'zp-elevated zp-border zp-text-muted zp-hover'
+              }`}
+            >
+              Links específicos
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {selectionMode === 'CATEGORY' ? (
+              <ThemeSelect
+                ariaLabel="Pasta da coleção"
+                disabled={limitReached || Boolean(editingId)}
+                value={category}
+                onChange={setCategory}
+                placeholder="Pasta..."
+                options={[
+                  { value: '', label: 'Pasta...' },
+                  ...existingCategories.map((c) => ({ value: c, label: c })),
+                ]}
+              />
+            ) : (
+              <div className="zp-elevated zp-border zp-text-primary flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs">
+                <span className="truncate">
+                  {selectedLinkIds.length} selecionado(s)
+                </span>
+              </div>
+            )}
             <input
               type="text"
               disabled={limitReached}
@@ -331,12 +415,57 @@ export function PublicCollectionsModal({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Descrição breve (opcional)"
-            className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
+            className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--zp-accent)] disabled:opacity-50"
           />
+
+          {selectionMode === 'CUSTOM' && !limitReached && (
+            <div className="zp-elevated zp-border flex flex-col gap-1.5 rounded-lg border p-2">
+              <div className="zp-card zp-border flex items-center gap-1.5 rounded-md border px-2 py-1">
+                <Search className="zp-text-muted h-3 w-3 shrink-0" />
+                <input
+                  type="search"
+                  value={linkSearch}
+                  onChange={(e) => setLinkSearch(e.target.value)}
+                  placeholder="Filtrar links para incluir..."
+                  className="zp-text-primary w-full bg-transparent text-[11px] outline-none"
+                />
+              </div>
+              <div className="max-h-32 overflow-y-auto pr-0.5">
+                {filteredLinksForPicker.length === 0 ? (
+                  <p className="zp-text-muted py-2 text-center text-[11px]">
+                    Nenhum link encontrado.
+                  </p>
+                ) : (
+                  filteredLinksForPicker.slice(0, 60).map((link) => {
+                    const checked = selectedLinkIds.includes(link.id);
+                    return (
+                      <label
+                        key={link.id}
+                        className="zp-hover flex items-center gap-2 rounded px-1.5 py-1 text-[11px] cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSelectedLink(link.id)}
+                        />
+                        <span className="zp-text-primary min-w-0 flex-1 truncate">
+                          {link.title || link.url}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
 
           <button
             type="submit"
-            disabled={publishing || !category || limitReached}
+            disabled={
+              publishing ||
+              limitReached ||
+              (selectionMode === 'CATEGORY' ? !category.trim() : selectedLinkIds.length === 0)
+            }
             className="zp-elevated zp-border zp-text-primary zp-hover flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
             {publishing ? (
@@ -348,7 +477,7 @@ export function PublicCollectionsModal({
               ? 'Limite de 3 coleções atingido'
               : editingId
                 ? 'Salvar alterações'
-                : 'Publicar pasta'}
+                : 'Publicar coleção'}
           </button>
         </form>
 
@@ -387,10 +516,13 @@ export function PublicCollectionsModal({
               >
                 <div className="min-w-0">
                   <p className="zp-text-primary truncate text-xs font-semibold">
-                    {item.title || item.category}
+                    {item.title || item.category || 'Coleção personalizada'}
                   </p>
                   <p className="zp-text-muted truncate text-[10px]">
-                    /c/{item.slug} • {item.category}
+                    /c/{item.slug} •{' '}
+                    {item.selectionMode === 'CUSTOM'
+                      ? `${item.linkIds?.length ?? 0} link(s)`
+                      : item.category}
                   </p>
                   {item.expiresAt && (
                     <p className="text-[10px] text-amber-400">

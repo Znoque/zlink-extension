@@ -4,6 +4,7 @@ import type {
   DomainRuleRequest,
   DomainRuleResponse,
   ExtractedMetadata,
+  FeedbackItem,
   ImportResult,
   LinkRequest,
   LinkResponse,
@@ -222,6 +223,28 @@ export async function sendFeedback(
   await request<unknown>('/feedbacks', {
     method: 'POST',
     body: JSON.stringify({ type, message }),
+  });
+}
+
+export async function listMyFeedbacks(
+  page = 0,
+  size = 20,
+): Promise<PagedResponse<FeedbackItem>> {
+  const search = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+    sort: 'createdAt,desc',
+  });
+  return request<PagedResponse<FeedbackItem>>(`/feedbacks/mine?${search.toString()}`);
+}
+
+export async function replyToFeedback(
+  uuid: string,
+  reply: string,
+): Promise<FeedbackItem> {
+  return request<FeedbackItem>(`/feedbacks/${encodeURIComponent(uuid)}/replies`, {
+    method: 'POST',
+    body: JSON.stringify({ reply }),
   });
 }
 
