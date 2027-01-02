@@ -104,6 +104,7 @@ export interface UiState {
   selectedTag: string | null;
   sortBy: 'newest' | 'oldest' | 'title_asc' | 'title_desc';
   period: 'all' | 'today' | '7d' | '30d';
+  scrollPositions: Partial<Record<'tab' | 'all' | 'categories' | 'settings', number>>;
 }
 
 export interface ImportResult {

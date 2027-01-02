@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Loader2, Pencil, Plus, Search, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   createDomainRule,
   deleteDomainRule,
@@ -7,10 +18,12 @@ import {
   updateDomainRule,
 } from '../../shared/api';
 import type { DomainRuleResponse } from '../../shared/types';
+import { ThemeSelect } from './ThemeSelect';
 
 interface DomainRulesModalProps {
   initialDomain?: string;
   existingCategories: string[];
+  existingTags?: string[];
   onClose: () => void;
   onToast: (msg: string) => void;
 }
@@ -18,6 +31,7 @@ interface DomainRulesModalProps {
 export function DomainRulesModal({
   initialDomain = '',
   existingCategories,
+  existingTags = [],
   onClose,
   onToast,
 }: DomainRulesModalProps) {
@@ -27,7 +41,10 @@ export function DomainRulesModal({
 
   const [domainPattern, setDomainPattern] = useState(initialDomain);
   const [category, setCategory] = useState('');
-  const [tagsInput, setTagsInput] = useState('');
+  const [showCatDropdown, setShowCatDropdown] = useState(false);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState('');
+  const [showTagDropdown, setShowTagDropdown] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [ruleToDelete, setRuleToDelete] = useState<DomainRuleResponse | null>(null);
@@ -72,11 +89,51 @@ export function DomainRulesModal({
     })();
   }, []);
 
+  const filteredCategories = useMemo(() => {
+    const q = category.trim().toLowerCase();
+    return q
+      ? existingCategories.filter((c) => c.toLowerCase().includes(q))
+      : existingCategories;
+  }, [existingCategories, category]);
+
+  const suggestedTags = useMemo(() => {
+    const q = tagDraft.replace(/^#/, '').trim().toLowerCase();
+    return existingTags.filter(
+      (t) =>
+        !selectedTags.some((s) => s.toLowerCase() === t.toLowerCase()) &&
+        (!q || t.toLowerCase().includes(q)),
+    );
+  }, [existingTags, selectedTags, tagDraft]);
+
+  function addTag(raw: string) {
+    const clean = raw.replace(/^#/, '').trim();
+    if (!clean) return;
+    if (!selectedTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+      setSelectedTags((prev) => [...prev, clean]);
+    }
+    setTagDraft('');
+    setShowTagDropdown(false);
+  }
+
+  function removeTag(tag: string) {
+    setSelectedTags((prev) => prev.filter((t) => t !== tag));
+  }
+
+  function handleTagKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addTag(tagDraft);
+    } else if (e.key === 'Backspace' && !tagDraft && selectedTags.length > 0) {
+      setSelectedTags((prev) => prev.slice(0, -1));
+    }
+  }
+
   function startEdit(rule: DomainRuleResponse) {
     setEditingRuleId(rule.id);
     setDomainPattern(rule.domainPattern);
     setCategory(rule.category ?? '');
-    setTagsInput((rule.tags ?? []).join(', '));
+    setSelectedTags(rule.tags ?? []);
+    setTagDraft('');
     setFavorite(Boolean(rule.favorite));
     setError(null);
   }
@@ -85,7 +142,8 @@ export function DomainRulesModal({
     setEditingRuleId(null);
     setDomainPattern('');
     setCategory('');
-    setTagsInput('');
+    setSelectedTags([]);
+    setTagDraft('');
     setFavorite(false);
     setError(null);
   }
@@ -96,10 +154,10 @@ export function DomainRulesModal({
     setError(null);
     setSaving(true);
 
-    const tags = tagsInput
-      .split(',')
-      .map((t) => t.replace(/^#/, '').trim())
-      .filter(Boolean);
+    const pendingTag = tagDraft.replace(/^#/, '').trim();
+    const tags = pendingTag && !selectedTags.some((t) => t.toLowerCase() === pendingTag.toLowerCase())
+      ? [...selectedTags, pendingTag]
+      : selectedTags;
 
     try {
       const payload = {
@@ -181,37 +239,149 @@ export function DomainRulesModal({
             )}
           </div>
 
-          <input
-            type="text"
-            required
-            value={domainPattern}
-            onChange={(e) => setDomainPattern(e.target.value)}
-            placeholder="Domínio (ex: youtube.com)"
-            className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
-          />
-
-          <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="zp-text-muted text-[11px] font-medium">Domínio *</span>
             <input
               type="text"
-              list="zlink-rule-cats"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Pasta (ex: Vídeos)"
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+              required
+              value={domainPattern}
+              onChange={(e) => setDomainPattern(e.target.value)}
+              placeholder="ex: youtube.com"
+              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-[var(--zp-accent)]"
             />
-            <datalist id="zlink-rule-cats">
-              {existingCategories.map((c) => (
-                <option key={c} value={c} />
+          </label>
+
+          <div className="relative flex flex-col gap-1">
+            <span className="zp-text-muted text-[11px] font-medium">Categoria / Pasta</span>
+            <div
+              className="zp-elevated zp-border flex items-center rounded-lg border transition"
+              style={showCatDropdown ? { borderColor: 'var(--zp-accent)' } : undefined}
+            >
+              <input
+                type="text"
+                value={category}
+                onFocus={() => setShowCatDropdown(true)}
+                onBlur={() => setTimeout(() => setShowCatDropdown(false), 150)}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setShowCatDropdown(true);
+                }}
+                placeholder="ex: Vídeos ou Pasta/Subpasta"
+                className="zp-text-primary w-full bg-transparent px-2.5 py-1.5 text-xs outline-none"
+              />
+              {category && (
+                <button
+                  type="button"
+                  onClick={() => setCategory('')}
+                  className="zp-text-muted px-1.5 hover:opacity-80 cursor-pointer"
+                  title="Limpar"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              {existingCategories.length > 0 && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setShowCatDropdown((v) => !v);
+                  }}
+                  className="zp-text-muted px-2 py-1.5 hover:opacity-80 cursor-pointer"
+                  title="Selecionar pasta existente"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      showCatDropdown ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
+
+            {showCatDropdown && filteredCategories.length > 0 && (
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1.5 max-h-40 overflow-y-auto rounded-xl border shadow-xl">
+                {filteredCategories.map((cat) => {
+                  const isSelected = cat === category;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setCategory(cat);
+                        setShowCatDropdown(false);
+                      }}
+                      className={`zp-dropdown-item flex w-full items-center justify-between gap-2 border-b border-[var(--zp-border)]/40 px-3 py-2 text-left text-xs transition last:border-b-0 cursor-pointer ${
+                        isSelected
+                          ? 'zp-dropdown-selected zp-accent-soft zp-accent-text font-semibold'
+                          : 'zp-text-primary zp-hover'
+                      }`}
+                    >
+                      <span className="truncate">{cat}</span>
+                      {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="relative flex flex-col gap-1">
+            <span className="zp-text-muted text-[11px] font-medium">Tags</span>
+            <div
+              className="zp-elevated zp-border flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1.5 transition"
+              style={showTagDropdown ? { borderColor: 'var(--zp-accent)' } : undefined}
+            >
+              {selectedTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="zp-accent-soft zp-accent-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                >
+                  #{tag}
+                  <button
+                    type="button"
+                    onClick={() => removeTag(tag)}
+                    className="hover:opacity-75 cursor-pointer"
+                    title="Remover tag"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
               ))}
-            </datalist>
+              <input
+                type="text"
+                value={tagDraft}
+                onFocus={() => setShowTagDropdown(true)}
+                onBlur={() => setTimeout(() => setShowTagDropdown(false), 150)}
+                onChange={(e) => {
+                  setTagDraft(e.target.value);
+                  setShowTagDropdown(true);
+                }}
+                onKeyDown={handleTagKeyDown}
+                placeholder={
+                  selectedTags.length === 0 ? 'Digite e pressione Enter...' : 'Adicionar...'
+                }
+                className="zp-text-primary min-w-[90px] flex-1 bg-transparent px-1 py-0.5 text-xs outline-none"
+              />
+            </div>
 
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="Tags (vírgula)"
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
-            />
+            {showTagDropdown && suggestedTags.length > 0 && (
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1.5 max-h-36 overflow-y-auto rounded-xl border shadow-xl">
+                {suggestedTags.slice(0, 25).map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      addTag(tag);
+                    }}
+                    className="zp-dropdown-item zp-text-primary zp-hover flex w-full items-center border-b border-[var(--zp-border)]/40 px-3 py-2 text-left text-xs transition last:border-b-0 cursor-pointer"
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-[11px] cursor-pointer">
@@ -261,18 +431,16 @@ export function DomainRulesModal({
                 />
               </div>
               <div className="flex items-center gap-1.5">
-                <select
+                <ThemeSelect
+                  ariaLabel="Filtrar por pasta"
                   value={filterCat}
-                  onChange={(e) => setFilterCat(e.target.value)}
-                  className="zp-card zp-border zp-text-muted min-w-0 flex-1 rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
-                >
-                  <option value="">Pasta: Todas</option>
-                  {ruleCategories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterCat}
+                  options={[
+                    { value: '', label: 'Pasta: Todas' },
+                    ...ruleCategories.map((c) => ({ value: c, label: c })),
+                  ]}
+                  className="min-w-0 flex-1"
+                />
                 <button
                   type="button"
                   onClick={() => setOnlyFavRules((v) => !v)}

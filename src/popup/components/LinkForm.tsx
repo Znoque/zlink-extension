@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ChevronDown, Loader2, Sparkles, Star, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Sparkles, Star, X } from 'lucide-react';
 import { createLink, previewLink, updateLink } from '../../shared/api';
 import type { LinkResponse } from '../../shared/types';
 import { Favicon } from './Favicon';
@@ -222,7 +222,10 @@ export function LinkForm({
         <div className="zp-card zp-border flex flex-col gap-2.5 rounded-xl border p-3">
           <div className="relative flex flex-col gap-1">
             <span className="zp-text-muted text-[11px] font-medium">Categoria / Pasta</span>
-            <div className="zp-elevated zp-border flex items-center rounded-lg border focus-within:border-indigo-500">
+            <div
+              className="zp-elevated zp-border flex items-center rounded-lg border transition"
+              style={showCatDropdown ? { borderColor: 'var(--zp-accent)' } : undefined}
+            >
               <input
                 type="text"
                 value={category}
@@ -255,27 +258,39 @@ export function LinkForm({
                   className="zp-text-muted px-2 py-1.5 hover:opacity-80 cursor-pointer"
                   title="Selecionar pasta existente"
                 >
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      showCatDropdown ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
               )}
             </div>
 
             {showCatDropdown && filteredCategories.length > 0 && (
-              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1 max-h-36 overflow-y-auto rounded-lg border p-1 shadow-xl">
-                {filteredCategories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      setCategory(cat);
-                      setShowCatDropdown(false);
-                    }}
-                    className="zp-text-primary zp-hover flex w-full items-center rounded px-2.5 py-1.5 text-left text-xs cursor-pointer"
-                  >
-                    {cat}
-                  </button>
-                ))}
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1.5 max-h-44 overflow-y-auto rounded-xl border shadow-xl">
+                {filteredCategories.map((cat) => {
+                  const isSelected = cat === category;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setCategory(cat);
+                        setShowCatDropdown(false);
+                      }}
+                      className={`zp-dropdown-item flex w-full items-center justify-between gap-2 border-b border-[var(--zp-border)]/40 px-3 py-2 text-left text-xs transition last:border-b-0 cursor-pointer ${
+                        isSelected
+                          ? 'zp-dropdown-selected zp-accent-soft zp-accent-text font-semibold'
+                          : 'zp-text-primary zp-hover'
+                      }`}
+                    >
+                      <span className="truncate">{cat}</span>
+                      {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -315,7 +330,7 @@ export function LinkForm({
             </div>
 
             {showTagDropdown && suggestedTags.length > 0 && (
-              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1 max-h-32 overflow-y-auto rounded-lg border p-1 shadow-xl">
+              <div className="zp-card zp-border absolute top-full right-0 left-0 z-20 mt-1.5 max-h-36 overflow-y-auto rounded-xl border shadow-xl">
                 {suggestedTags.slice(0, 25).map((tag) => (
                   <button
                     key={tag}
@@ -324,7 +339,7 @@ export function LinkForm({
                       e.preventDefault();
                       addTag(tag);
                     }}
-                    className="zp-text-primary zp-hover flex w-full items-center rounded px-2.5 py-1 text-left text-xs cursor-pointer"
+                    className="zp-dropdown-item zp-text-primary zp-hover flex w-full items-center border-b border-[var(--zp-border)]/40 px-3 py-2 text-left text-xs transition last:border-b-0 cursor-pointer"
                   >
                     #{tag}
                   </button>

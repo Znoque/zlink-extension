@@ -216,7 +216,7 @@ export async function previewLink(url: string): Promise<ExtractedMetadata> {
 }
 
 export async function sendFeedback(
-  type: 'SUGESTAO' | 'BUG',
+  type: 'IMPROVEMENT' | 'BUG',
   message: string,
 ): Promise<void> {
   await request<unknown>('/feedbacks', {

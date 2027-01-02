@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Loader2, MessageSquarePlus, X } from 'lucide-react';
+import { CheckCircle2, Loader2, MessageSquarePlus, X } from 'lucide-react';
 import { sendFeedback } from '../../shared/api';
 
 interface FeedbackModalProps {
@@ -8,10 +8,11 @@ interface FeedbackModalProps {
 }
 
 export function FeedbackModal({ onClose, onSent }: FeedbackModalProps) {
-  const [type, setType] = useState<'SUGESTAO' | 'BUG'>('SUGESTAO');
+  const [type, setType] = useState<'IMPROVEMENT' | 'BUG'>('IMPROVEMENT');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -23,12 +24,57 @@ export function FeedbackModal({ onClose, onSent }: FeedbackModalProps) {
     setLoading(true);
     try {
       await sendFeedback(type, message.trim());
-      onSent();
+      setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível enviar.');
     } finally {
       setLoading(false);
     }
+  }
+
+  if (sent) {
+    return (
+      <div className="zp-bg flex h-full flex-col">
+        <div className="zp-card zp-border flex items-center justify-between border-b px-4 py-3">
+          <div className="flex items-center gap-2">
+            <MessageSquarePlus className="zp-accent-text h-4 w-4" />
+            <h2 className="zp-text-primary text-sm font-semibold">Sugestões e Bugs</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onSent}
+            className="zp-text-muted zp-hover rounded-lg p-1.5 cursor-pointer"
+            title="Fechar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="zp-text-primary text-sm font-semibold">
+              Mensagem enviada com sucesso!
+            </h3>
+            <p className="zp-text-muted text-xs leading-relaxed">
+              Obrigado pelo seu feedback. Sua mensagem foi registrada e será analisada pela equipe.
+            </p>
+          </div>
+        </div>
+
+        <div className="zp-card zp-border border-t px-4 py-3">
+          <button
+            type="button"
+            onClick={onSent}
+            className="zp-accent-bg w-full rounded-lg px-3 py-2 text-xs font-semibold text-white cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -52,9 +98,9 @@ export function FeedbackModal({ onClose, onSent }: FeedbackModalProps) {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => setType('SUGESTAO')}
+            onClick={() => setType('IMPROVEMENT')}
             className={`rounded-lg border px-3 py-2 text-xs font-medium transition cursor-pointer ${
-              type === 'SUGESTAO'
+              type === 'IMPROVEMENT'
                 ? 'zp-accent-soft zp-accent-text border-indigo-500/60'
                 : 'zp-card zp-border zp-text-muted'
             }`}

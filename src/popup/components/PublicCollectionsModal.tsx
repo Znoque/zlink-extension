@@ -18,6 +18,7 @@ import {
   unpublishPublicCollection,
 } from '../../shared/api';
 import { getApiBaseUrl } from '../../shared/storage';
+import { ThemeSelect } from './ThemeSelect';
 import type { PublicCollectionSummary } from '../../shared/types';
 
 interface PublicCollectionsModalProps {
@@ -280,20 +281,17 @@ export function PublicCollectionsModal({
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <select
-              required
+            <ThemeSelect
+              ariaLabel="Pasta da coleção"
               disabled={limitReached || Boolean(editingId)}
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
-            >
-              <option value="">Pasta...</option>
-              {existingCategories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+              onChange={setCategory}
+              placeholder="Pasta..."
+              options={[
+                { value: '', label: 'Pasta...' },
+                ...existingCategories.map((c) => ({ value: c, label: c })),
+              ]}
+            />
             <input
               type="text"
               disabled={limitReached}
@@ -313,17 +311,18 @@ export function PublicCollectionsModal({
               placeholder="Slug (opcional)"
               className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
             />
-            <select
+            <ThemeSelect
+              ariaLabel="Disponibilidade"
               disabled={limitReached}
               value={expiry}
-              onChange={(e) => setExpiry(e.target.value as ExpiryOption)}
-              className="zp-elevated zp-border zp-text-primary rounded-lg border px-2 py-1.5 text-xs outline-none focus:border-indigo-500 disabled:opacity-50"
-            >
-              <option value="none">Sem expiração</option>
-              <option value="24h">24 horas</option>
-              <option value="7d">7 dias</option>
-              <option value="30d">30 dias</option>
-            </select>
+              onChange={(v) => setExpiry(v as ExpiryOption)}
+              options={[
+                { value: 'none', label: 'Sem expiração' },
+                { value: '24h', label: '24 horas' },
+                { value: '7d', label: '7 dias' },
+                { value: '30d', label: '30 dias' },
+              ]}
+            />
           </div>
 
           <input

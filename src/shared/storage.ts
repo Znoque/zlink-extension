@@ -135,11 +135,16 @@ export const DEFAULT_UI_STATE: UiState = {
   selectedTag: null,
   sortBy: 'newest',
   period: 'all',
+  scrollPositions: {},
 };
 
 export async function getUiState(): Promise<UiState> {
   const state = await getItem<Partial<UiState>>(KEYS.UI_STATE);
-  return { ...DEFAULT_UI_STATE, ...state };
+  return {
+    ...DEFAULT_UI_STATE,
+    ...state,
+    scrollPositions: { ...DEFAULT_UI_STATE.scrollPositions, ...state?.scrollPositions },
+  };
 }
 
 export async function setUiState(state: UiState): Promise<void> {

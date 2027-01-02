@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Check,
@@ -79,6 +79,7 @@ import {
   PublicCollectionsModal,
   extractPublicSlug,
 } from './components/PublicCollectionsModal';
+import { ThemeSelect } from './components/ThemeSelect';
 
 type NavTab = 'tab' | 'all' | 'categories' | 'settings';
 
@@ -137,6 +138,11 @@ export default function App() {
   const [apiUrl, setApiUrlState] = useState(DEFAULT_API_URL);
   const [bookmarkJob, setBookmarkJobState] = useState<BookmarkJobStatus | null>(null);
   const [syncPrefs, setSyncPrefsState] = useState<SyncPrefs>(DEFAULT_SYNC_PREFS);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const scrollPositionsRef = useRef<Partial<Record<NavTab, number>>>(
+    DEFAULT_UI_STATE.scrollPositions,
+  );
+  const scrollSaveTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -199,6 +205,7 @@ export default function App() {
       setSelectedTag(ui.selectedTag);
       setSortBy(ui.sortBy);
       setPeriod(ui.period);
+      scrollPositionsRef.current = ui.scrollPositions ?? {};
       if (job?.status === 'running' && Date.now() - job.updatedAt < 120_000) {
         setBookmarkJobState(job);
       } else if (job?.status === 'running') {
@@ -257,8 +264,7 @@ export default function App() {
     }
   }, [loadLinks]);
 
-  useEffect(() => {
-    if (booting) return;
+  const persistUiState = useCallback(() => {
     void setUiState({
       nav,
       expandedFolders,
@@ -267,8 +273,66 @@ export default function App() {
       selectedTag,
       sortBy,
       period,
+      scrollPositions: scrollPositionsRef.current,
     });
-  }, [booting, nav, expandedFolders, search, onlyFavorites, selectedTag, sortBy, period]);
+  }, [nav, expandedFolders, search, onlyFavorites, selectedTag, sortBy, period]);
+
+  useEffect(() => {
+    if (booting) return;
+    persistUiState();
+  }, [booting, persistUiState]);
+
+  useEffect(() => {
+    if (booting) return;
+    const targetTop = scrollPositionsRef.current[nav] ?? 0;
+    const raf1 = requestAnimationFrame(() => {
+      if (mainRef.current) {
+        mainRef.current.scrollTop = targetTop;
+      }
+    });
+    return () => cancelAnimationFrame(raf1);
+  }, [booting, nav]);
+
+  useEffect(() => {
+    if (booting) return;
+    const flushScroll = () => {
+      if (mainRef.current) {
+        scrollPositionsRef.current = {
+          ...scrollPositionsRef.current,
+          [nav]: mainRef.current.scrollTop,
+        };
+      }
+      persistUiState();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushScroll();
+      }
+    };
+    window.addEventListener('pagehide', flushScroll);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushScroll);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (scrollSaveTimerRef.current !== null) {
+        window.clearTimeout(scrollSaveTimerRef.current);
+      }
+    };
+  }, [booting, nav, persistUiState]);
+
+  function handleMainScroll() {
+    if (booting || !mainRef.current) return;
+    scrollPositionsRef.current = {
+      ...scrollPositionsRef.current,
+      [nav]: mainRef.current.scrollTop,
+    };
+    if (scrollSaveTimerRef.current !== null) {
+      window.clearTimeout(scrollSaveTimerRef.current);
+    }
+    scrollSaveTimerRef.current = window.setTimeout(() => {
+      persistUiState();
+    }, 150);
+  }
 
   function handleToggleFolder(path: string) {
     setExpandedFolders((prev) =>
@@ -561,6 +625,7 @@ export default function App() {
       <DomainRulesModal
         initialDomain={ruleInitialDomain}
         existingCategories={existingCategories}
+        existingTags={existingTags}
         onClose={() => {
           setShowDomainRules(false);
           setRuleInitialDomain('');
@@ -768,7 +833,7 @@ export default function App() {
       </header>
 
       {/* Conteúdo rolável */}
-      <main className="flex-1 overflow-y-auto p-3">
+      <main ref={mainRef} onScroll={handleMainScroll} className="flex-1 overflow-y-auto p-3">
         {nav === 'tab' && !search.trim() && (
           <div className="flex flex-col gap-3">
             {/* Card da aba atual */}
@@ -858,7 +923,7 @@ export default function App() {
                             title: activeTab.title,
                           })
                         }
-                        className="zp-elevated zp-border zp-text-primary rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer"
+                        className="zp-elevated zp-border zp-text-primary zp-hover rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer"
                         title="Salvar com categoria/tags"
                       >
                         Detalhar
@@ -933,28 +998,34 @@ export default function App() {
                   : `Todos os links (${filteredLinks.length})`}
               </span>
               <div className="flex items-center gap-1">
-                <select
-                  aria-label="Período"
+                <ThemeSelect
+                  ariaLabel="Período"
+                  compact
+                  menuAlign="right"
                   value={period}
-                  onChange={(e) => setPeriod(e.target.value as typeof period)}
-                  className="zp-card zp-border zp-text-muted rounded border px-1.5 py-0.5 text-[10px] outline-none cursor-pointer"
-                >
-                  <option value="all">Tudo</option>
-                  <option value="today">Hoje</option>
-                  <option value="7d">7 dias</option>
-                  <option value="30d">30 dias</option>
-                </select>
-                <select
-                  aria-label="Ordenação"
+                  onChange={(v) => setPeriod(v as typeof period)}
+                  options={[
+                    { value: 'all', label: 'Tudo' },
+                    { value: 'today', label: 'Hoje' },
+                    { value: '7d', label: '7 dias' },
+                    { value: '30d', label: '30 dias' },
+                  ]}
+                  className="min-w-[74px]"
+                />
+                <ThemeSelect
+                  ariaLabel="Ordenação"
+                  compact
+                  menuAlign="right"
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="zp-card zp-border zp-text-muted rounded border px-1.5 py-0.5 text-[10px] outline-none cursor-pointer"
-                >
-                  <option value="newest">Recentes</option>
-                  <option value="oldest">Antigos</option>
-                  <option value="title_asc">A–Z</option>
-                  <option value="title_desc">Z–A</option>
-                </select>
+                  onChange={(v) => setSortBy(v as typeof sortBy)}
+                  options={[
+                    { value: 'newest', label: 'Recentes' },
+                    { value: 'oldest', label: 'Antigos' },
+                    { value: 'title_asc', label: 'A–Z' },
+                    { value: 'title_desc', label: 'Z–A' },
+                  ]}
+                  className="min-w-[82px]"
+                />
                 <button
                   type="button"
                   onClick={() => void loadLinks()}
@@ -1098,7 +1169,7 @@ export default function App() {
                       theme: appearance.theme === 'dark' ? 'light' : 'dark',
                     })
                   }
-                  className="zp-elevated zp-border zp-text-primary flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                  className="zp-card zp-border zp-text-primary zp-hover flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
                 >
                   {appearance.theme === 'dark' ? (
                     <>
@@ -1106,16 +1177,21 @@ export default function App() {
                     </>
                   ) : (
                     <>
-                      <Moon className="h-3.5 w-3.5 text-indigo-400" /> Escuro
+                      <Moon className="zp-accent-text h-3.5 w-3.5" /> Escuro
                     </>
                   )}
                 </button>
               </div>
 
               <div>
-                <p className="zp-text-muted mb-1.5 text-[10px] font-medium uppercase">
-                  Cor de destaque
-                </p>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="zp-text-muted text-[10px] font-medium uppercase">
+                    Cor de destaque
+                  </p>
+                  <span className="zp-accent-text text-[11px] font-semibold">
+                    {PRIMARY_OPTIONS.find((o) => o.id === appearance.primary)?.label}
+                  </span>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {PRIMARY_OPTIONS.map((opt) => (
                     <button
@@ -1123,10 +1199,10 @@ export default function App() {
                       type="button"
                       title={opt.label}
                       onClick={() => void updateAppearancePref({ primary: opt.id })}
-                      className={`h-5 w-5 rounded-full border-2 cursor-pointer ${
+                      className={`h-5 w-5 rounded-full transition cursor-pointer ${
                         appearance.primary === opt.id
-                          ? 'scale-110 border-white'
-                          : 'border-transparent opacity-80'
+                          ? 'scale-110 border border-white/70 ring-2 ring-[var(--zp-accent)] ring-offset-2 ring-offset-[var(--zp-card)]'
+                          : 'opacity-80 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: opt.swatch }}
                     />
@@ -1135,9 +1211,14 @@ export default function App() {
               </div>
 
               <div>
-                <p className="zp-text-muted mb-1.5 text-[10px] font-medium uppercase">
-                  Superfície
-                </p>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="zp-text-muted text-[10px] font-medium uppercase">
+                    Superfície
+                  </p>
+                  <span className="zp-accent-text text-[11px] font-semibold">
+                    {SURFACE_OPTIONS.find((o) => o.id === appearance.surface)?.label}
+                  </span>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {SURFACE_OPTIONS.map((opt) => (
                     <button
@@ -1145,10 +1226,10 @@ export default function App() {
                       type="button"
                       title={opt.label}
                       onClick={() => void updateAppearancePref({ surface: opt.id })}
-                      className={`h-5 w-5 rounded-full border-2 cursor-pointer ${
+                      className={`h-5 w-5 rounded-full transition cursor-pointer ${
                         appearance.surface === opt.id
-                          ? 'scale-110 border-white'
-                          : 'border-transparent opacity-80'
+                          ? 'scale-110 border border-white/70 ring-2 ring-[var(--zp-accent)] ring-offset-2 ring-offset-[var(--zp-card)]'
+                          : 'opacity-80 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: opt.swatch }}
                     />

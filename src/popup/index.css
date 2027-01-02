@@ -138,10 +138,6 @@ html.theme-light .zp-text-primary {
   color: #0f172a;
 }
 
-html.theme-light .zp-hover:hover {
-  background-color: rgba(15, 23, 42, 0.06);
-}
-
 html:not(.theme-light) .zp-text-muted {
   color: #94a3b8;
 }
@@ -150,8 +146,20 @@ html:not(.theme-light) .zp-text-primary {
   color: #f8fafc;
 }
 
-html:not(.theme-light) .zp-hover:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+.zp-hover {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.zp-hover:hover {
+  background-color: var(--zp-accent-soft);
+}
+
+.zp-border.zp-hover:hover {
+  border-color: var(--zp-accent);
+}
+
+.zp-dropdown-item:nth-child(even):not(.zp-dropdown-selected):not(:hover) {
+  background-color: color-mix(in srgb, var(--zp-elevated) 45%, transparent);
 }
 
 /* Scrollbar discreta */
